@@ -21,7 +21,7 @@ export const RUNNER_DEPLOY_LIMIT_GRACE_MS = 5 * 60_000;
 /** Most V19 variables handed to one deploy as environment variables. */
 export const RUNNER_DEPLOY_MAX_VARIABLES = 200;
 
-export type RunnerDeployStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled" | "timed_out";
+export type RunnerDeployStatus = "held" | "queued" | "running" | "succeeded" | "failed" | "cancelled" | "timed_out";
 export const RUNNER_DEPLOY_FINAL: readonly RunnerDeployStatus[] = ["succeeded", "failed", "cancelled", "timed_out"];
 
 export const isRunnerDeployJobId = (value: unknown): value is string => typeof value === "string" && /^dpl_[A-Za-z0-9]{8,40}$/.test(value);
@@ -30,7 +30,7 @@ export const runnerDeployRowId = (jobId: string): string => jobId.slice(RUNNER_D
 
 const ENV_KEY_RE = /^[A-Z][A-Z0-9_]{0,63}$/;
 /** Names the runner itself sets, or that V19 sets for every deploy. A variable can never replace them. */
-const RESERVED = new Set(["HOME", "PATH", "USER", "V19_JOB", "CI", "SHLVL", "PACKAGES", "STEP_COUNT", "V19_ENVIRONMENT", "V19_COMMIT", "V19_EXECUTION", "V19_REPOSITORY", "V19_DEPLOY"]);
+const RESERVED = new Set(["HOME", "PATH", "USER", "V19_JOB", "CI", "SHLVL", "PACKAGES", "STEP_COUNT", "V19_ENVIRONMENT", "V19_COMMIT", "V19_EXECUTION", "V19_REPOSITORY", "V19_DEPLOY", "V19_SERVER", "V19_SERVERS", "V19_BATCH"]);
 
 export type DeployProcessError = "deploy_process_missing" | "deploy_process_unreadable" | "deploy_process_too_large" | `deploy_process_invalid:${string}`;
 
@@ -90,9 +90,46 @@ export function deployPipeline(process: CiPipeline, variables: ReadonlyArray<rea
   return { pipeline: { ...process, timeoutMinutes: Math.min(process.timeoutMinutes, CI_MAX_TIMEOUT_MINUTES), env }, skipped };
 }
 
+/**
+ * A pipeline V19 itself built and stored on a job (never a person's file). The deploy file's own env stays within
+ * `.v19/ci.json`'s limits, but the environment's variables (up to RUNNER_DEPLOY_MAX_VARIABLES, values of any
+ * length) and V19's facts are added after, so re-reading it with the file's 30-entry, 500-character env rule
+ * would refuse every deploy with many variables. Everything else is checked exactly as the file was.
+ */
+export function readStoredPipeline(value: unknown): { ok: true; pipeline: CiPipeline } | { ok: false; error: string } {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false, error: "pipeline_not_json" };
+  const { env: rawEnv, ...rest } = value as Record<string, unknown>;
+  const parsed = parsePipeline(JSON.stringify(rest));
+  if (!parsed.ok) return parsed;
+  const env: Record<string, string> = {};
+  if (rawEnv !== undefined) {
+    if (!rawEnv || typeof rawEnv !== "object" || Array.isArray(rawEnv)) return { ok: false, error: "pipeline_invalid_env" };
+    const entries = Object.entries(rawEnv as Record<string, unknown>);
+    if (entries.length > RUNNER_DEPLOY_MAX_VARIABLES + 60) return { ok: false, error: "pipeline_invalid_env" };
+    for (const [key, val] of entries) {
+      if (!ENV_KEY_RE.test(key) || key.startsWith("STEP_") || typeof val !== "string" || val.includes("\u0000")) return { ok: false, error: "pipeline_invalid_env" };
+      env[key] = val;
+    }
+  }
+  return { ok: true, pipeline: { ...parsed.pipeline, env } };
+}
+
+/** One server's copy of the rollout's pipeline: which server it is and which batch, so steps can say so. */
+export function serverPipeline(pipeline: CiPipeline, server: { name: string }, batch: number, batches: number, servers: number): CiPipeline {
+  return { ...pipeline, env: { ...pipeline.env, V19_SERVER: server.name.slice(0, 200), V19_SERVERS: String(servers), V19_BATCH: `${batch + 1}/${batches}` } };
+}
+
+/** Why a runner deploy is refused before anything runs: the servers that can't take it, by name. */
+export function runnerServersNotReadyMessage(notReady: readonly string[]): string {
+  const names = notReady.length <= 3 ? notReady.join(", ") : `${notReady.slice(0, 3).join(", ")} and ${notReady.length - 3} more`;
+  return notReady.length <= 1
+    ? `The V19 Runner server ${names || ""} for this environment is not connected or has jobs switched off (cockpit → Runners).`.replace("server  for", "server for")
+    : `${notReady.length} of the V19 Runner servers for this environment (${names}) are not connected or have jobs switched off (cockpit → Runners). A rollout would stop at the first of them, so it does not start.`;
+}
+
 /** What the deployment execution becomes when the runner's deploy ends. */
 export function runnerDeployExecutionOutcome(status: RunnerDeployStatus): { status: "queued" | "in_progress" | "completed"; conclusion: "success" | "failure" | "cancelled" | null } {
-  if (status === "queued") return { status: "queued", conclusion: null };
+  if (status === "queued" || status === "held") return { status: "queued", conclusion: null };
   if (status === "running") return { status: "in_progress", conclusion: null };
   if (status === "succeeded") return { status: "completed", conclusion: "success" };
   if (status === "cancelled") return { status: "completed", conclusion: "cancelled" };
@@ -151,5 +188,6 @@ export function runnerDeployReasonLabel(reason: string | null | undefined): stri
   if (reason === "cancelled_by_person") return "stopped by a person";
   if (reason === "runner_stopped_reporting") return "the runner stopped reporting, outcome not known";
   if (reason === "ran_past_its_time_limit") return "ran past its time limit";
+  if (reason === "rollout_stopped") return "the rollout stopped before this server's turn, nothing ran on it";
   return reason.replaceAll("_", " ");
 }

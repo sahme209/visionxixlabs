@@ -4,6 +4,7 @@ import { UNLABELLED_WORKSPACE } from "../lib/workspaceLabel";
 import { LocalV19AiPanel } from "../components/LocalV19AiPanel";
 import { AgentGuardSetup } from "../components/AgentGuardSetup";
 import { AgentKeyCheck } from "../components/AgentKeyCheck";
+import { parseRolloutWindow, rolloutBatches, rolloutWindowLabel, rolloutWindowText } from "../../../lib/runnerDeploy/rolloutKernel";
 import { humanError, plainError } from "../lib/errorMessages";
 import { useDesktopUsage, type DesktopUsageRead } from "../lib/useDesktopUsage";
 import { DESKTOP_PRODUCT_NAME } from "../lib/desktopMetadata";
@@ -2130,13 +2131,15 @@ export function WorkflowTargetsEditor({ environmentId, repositories, onChanged, 
   );
 }
 
-/** Repositories this environment deploys with their own `.v19/deploy.json`, run by a V19 Runner server of the workspace. */
+/** Repositories this environment deploys with their own `.v19/deploy.json`, run by V19 Runner servers of the workspace, rolling across several when chosen. */
 export function RunnerTargetsEditor({ environmentId, repositories }: { environmentId: string; repositories: string[] }) {
-  const [state, setState] = useState<{ targets: Array<{ id: string; repositoryFullName: string; serverId: string }>; servers: Array<{ id: string; name: string; ready: boolean }> } | null>(null);
+  const [state, setState] = useState<{ targets: Array<{ id: string; repositoryFullName: string; serverId: string; serverIds?: string[]; rolloutWindow?: string | null }>; servers: Array<{ id: string; name: string; ready: boolean }> } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [repositoryFullName, setRepositoryFullName] = useState("");
-  const [serverId, setServerId] = useState("");
+  // Servers in rollout order: the order they are ticked is the order they deploy in.
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [windowText, setWindowText] = useState("1");
   const [saved, setSaved] = useState<string | null>(null);
   const load = useCallback(() => {
     let live = true;
@@ -2144,15 +2147,31 @@ export function RunnerTargetsEditor({ environmentId, repositories }: { environme
     return () => { live = false; };
   }, [environmentId]);
   useEffect(() => load(), [load]);
+  const parsedWindow = parseRolloutWindow(windowText);
+  const rolloutWindow = parsedWindow.ok ? parsedWindow.window : { kind: "count" as const, size: 1 };
+  const serverName = (id: string) => state?.servers.find((s) => s.id === id)?.name ?? "a removed server";
+  const toggle = (id: string) => setChosen((list) => list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
+  const move = (id: string, by: -1 | 1) => setChosen((list) => {
+    const i = list.indexOf(id); const j = i + by;
+    if (i < 0 || j < 0 || j >= list.length) return list;
+    const next = [...list]; [next[i], next[j]] = [next[j], next[i]]; return next;
+  });
   async function save() {
     setBusy(true); setError(null); setSaved(null);
     try {
-      const r = await desktopClient.saveRunnerTarget({ environmentId, repositoryFullName, serverId });
+      const r = await desktopClient.saveRunnerTarget({ environmentId, repositoryFullName, serverIds: chosen, rolloutWindow: chosen.length > 1 ? rolloutWindowText(rolloutWindow) : null });
       if (!r.ok) { setError(humanError(r.error, "The runner target couldn't be saved.")); return; }
-      const server = state?.servers.find((s) => s.id === serverId);
-      setSaved(`Saved. The next deploy of ${repositoryFullName.trim()} here runs on ${server?.name ?? "that server"}${server && !server.ready ? ", once jobs are switched on for it under Runners in the cockpit" : ""}.`);
-      setRepositoryFullName(""); setServerId(""); load();
+      const off = chosen.filter((id) => state?.servers.find((s) => s.id === id)?.ready === false).map(serverName);
+      const where = chosen.length === 1 ? serverName(chosen[0]) : `${chosen.length} servers, ${rolloutWindowLabel(rolloutWindow, chosen.length).toLowerCase()}`;
+      setSaved(`Saved. The next deploy of ${repositoryFullName.trim()} here runs on ${where}.${off.length ? ` It won't start until jobs are switched on for ${off.join(", ")} under Runners in the cockpit.` : ""}`);
+      setRepositoryFullName(""); setChosen([]); setWindowText("1"); load();
     } finally { setBusy(false); }
+  }
+  function edit(t: { repositoryFullName: string; serverId: string; serverIds?: string[]; rolloutWindow?: string | null }) {
+    setRepositoryFullName(t.repositoryFullName);
+    setChosen(t.serverIds?.length ? t.serverIds : [t.serverId]);
+    setWindowText(t.rolloutWindow ?? "all");
+    setSaved(null); setError(null);
   }
   async function remove(repo: string) {
     setBusy(true); setError(null); setSaved(null);
@@ -2163,37 +2182,86 @@ export function RunnerTargetsEditor({ environmentId, repositories }: { environme
       load();
     } finally { setBusy(false); }
   }
-  const serverName = (id: string) => state?.servers.find((s) => s.id === id)?.name ?? "a removed server";
   const input = "w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-zinc-200 outline-hidden focus:border-white/25";
+  const batches = chosen.length > 1 ? rolloutBatches(chosen, rolloutWindow) : [];
   return (
     <section aria-labelledby={`runner-targets-${environmentId}`} className="mt-2 space-y-2 border-t border-white/4 pt-3">
       <h4 id={`runner-targets-${environmentId}`} className="text-[12px] font-medium text-zinc-200">V19 Runner targets (no GitHub Actions)</h4>
-      <p className="text-[12px] text-zinc-500">V19 runs the deploy itself on one of your servers. After every gate passes, the runner takes the repository&apos;s <span className="font-mono">.v19/deploy.json</span> at the exact approved commit and runs its steps with this environment&apos;s variables and V19 Secrets. Live logs and the outcome are recorded on the deployment.</p>
+      <p className="text-[12px] text-zinc-500">V19 runs the deploy itself on your servers. After every gate passes, each server&apos;s runner takes the repository&apos;s <span className="font-mono">.v19/deploy.json</span> at the exact approved commit and runs its steps with this environment&apos;s variables and V19 Secrets. With several servers it rolls out in batches: a batch starts only after every server before it succeeded, and a failure stops the rollout before it touches the rest.</p>
       {state && state.targets.length > 0 && (
         <ul className="divide-y divide-white/5 rounded-lg border border-white/8">
-          {state.targets.map((t) => (
-            <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-[12px] text-zinc-300">
-              <span className="min-w-0 break-all"><span className="text-zinc-100">{t.repositoryFullName}</span> → {serverName(t.serverId)}{state.servers.find((s) => s.id === t.serverId)?.ready === false ? " (jobs switched off: deploys here won't run until they're on, cockpit → Runners)" : ""}</span>
-              <button type="button" disabled={busy} onClick={() => void remove(t.repositoryFullName)} className="btn-secondary btn-sm">Remove</button>
-            </li>
-          ))}
+          {state.targets.map((t) => {
+            const ids = t.serverIds?.length ? t.serverIds : [t.serverId];
+            const off = ids.filter((id) => state.servers.find((s) => s.id === id)?.ready === false).map(serverName);
+            const w = parseRolloutWindow(t.rolloutWindow);
+            return (
+              <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-[12px] text-zinc-300">
+                <span className="min-w-0 break-all">
+                  <span className="text-zinc-100">{t.repositoryFullName}</span> → {ids.map(serverName).join(" → ")}
+                  {ids.length > 1 && <span className="block text-zinc-500">{rolloutWindowLabel(w.ok ? w.window : { kind: "count", size: 1 }, ids.length)}</span>}
+                  {off.length > 0 && <span className="block text-amber-200/80">Jobs switched off on {off.join(", ")}: deploys here won&apos;t start until they&apos;re on (cockpit → Runners).</span>}
+                </span>
+                <span className="flex gap-1.5">
+                  <button type="button" disabled={busy} onClick={() => edit(t)} className="btn-secondary btn-sm">Change</button>
+                  <button type="button" disabled={busy} onClick={() => void remove(t.repositoryFullName)} className="btn-secondary btn-sm">Remove</button>
+                </span>
+              </li>
+            );
+          })}
         </ul>
       )}
       {state && state.servers.length === 0 ? <p className="text-[12px] text-zinc-500">Add a server under Hosting in the cockpit and switch it on for jobs under Runners first.</p> : (
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <div className="space-y-2">
           <label className="block"><span className="mb-1 block text-[12px] text-zinc-500">Repository</span>
             <input list={`runner-target-repos-${environmentId}`} value={repositoryFullName} onChange={(e) => setRepositoryFullName(e.target.value)} placeholder="owner/repo" className={input} />
             <datalist id={`runner-target-repos-${environmentId}`}>{repositories.map((r) => <option key={r} value={r} />)}</datalist>
           </label>
-          <label className="block"><span className="mb-1 block text-[12px] text-zinc-500">Server</span>
-            <select value={serverId} onChange={(e) => setServerId(e.target.value)} className={input}>
-              <option value="">Choose a server</option>
-              {(state?.servers ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}{s.ready ? "" : " (jobs switched off)"}</option>)}
-            </select>
-          </label>
+          <fieldset>
+            <legend className="mb-1 text-[12px] text-zinc-500">Servers, in the order they deploy</legend>
+            <ul className="flex flex-wrap gap-1.5">
+              {(state?.servers ?? []).map((s) => {
+                const at = chosen.indexOf(s.id);
+                return (
+                  <li key={s.id}>
+                    <button type="button" aria-pressed={at >= 0} onClick={() => toggle(s.id)} className={`rounded-full border px-2.5 py-1 text-[12px] ${at >= 0 ? "border-sky-400/50 bg-sky-400/10 text-sky-100" : "border-white/10 text-zinc-400"}`}>
+                      {at >= 0 ? `${at + 1}. ` : ""}{s.name}{s.ready ? "" : " (jobs off)"}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </fieldset>
+          {chosen.length > 1 && (
+            <div className="space-y-2 rounded-lg border border-white/8 p-2">
+              <label className="block"><span className="mb-1 block text-[12px] text-zinc-500">Roll out</span>
+                <select value={windowText} onChange={(e) => setWindowText(e.target.value)} className={input}>
+                  <option value="1">One server at a time</option>
+                  {chosen.length > 2 && <option value="2">Two servers at a time</option>}
+                  <option value="25%">25% at a time</option>
+                  <option value="50%">Half at a time</option>
+                  <option value="all">All at once</option>
+                </select>
+              </label>
+              <ol className="space-y-1" aria-label="Batches">
+                {batches.map((batch, i) => (
+                  <li key={i} className="flex flex-wrap items-center gap-1.5 text-[12px] text-zinc-400">
+                    <span className="w-14 shrink-0 text-zinc-500">Batch {i + 1}</span>
+                    {batch.map((id) => (
+                      <span key={id} className="inline-flex items-center gap-1 rounded-full border border-white/10 px-2 py-0.5">
+                        {serverName(id)}
+                        <button type="button" aria-label={`Move ${serverName(id)} earlier`} disabled={chosen.indexOf(id) === 0} onClick={() => move(id, -1)} className="text-zinc-500 disabled:opacity-30">↑</button>
+                        <button type="button" aria-label={`Move ${serverName(id)} later`} disabled={chosen.indexOf(id) === chosen.length - 1} onClick={() => move(id, 1)} className="text-zinc-500 disabled:opacity-30">↓</button>
+                      </span>
+                    ))}
+                  </li>
+                ))}
+              </ol>
+              <p className="text-[12px] text-zinc-500">{rolloutWindowLabel(rolloutWindow, chosen.length)}. If a server fails, the servers after it are not touched.</p>
+            </div>
+          )}
         </div>
       )}
-      <button type="button" disabled={busy || !repositoryFullName.trim() || !serverId} onClick={() => void save()} className="btn-primary">{busy ? "Saving…" : "Save runner target"}</button>
+      <button type="button" disabled={busy || !repositoryFullName.trim() || chosen.length === 0} onClick={() => void save()} className="btn-primary">{busy ? "Saving…" : "Save runner target"}</button>
       {saved && <p role="status" className="text-[12px] text-zinc-300">{saved}</p>}
       {error && <SettingsNotice text={error} />}
     </section>

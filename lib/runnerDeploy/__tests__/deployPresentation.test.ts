@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { deployHeadline, deployNextAction, deploySummary, failedStepLine, logRefreshMs, orderDeploys, stepProgress, stepTone, type DeployRowInput } from "../deployPresentation";
+import { rolloutBatchViews, serverTone } from "../deployPresentation";
 
 const NOW = Date.parse("2026-12-09T12:00:00Z");
 const row = (over: Partial<DeployRowInput>): DeployRowInput => ({
@@ -62,5 +63,22 @@ describe("steps and summary", () => {
     expect(logRefreshMs("failed")).toBeNull();
     expect(failedStepLine("== Build\nok\n== Migrate\nboom", "Migrate")).toBe(2);
     expect(failedStepLine("x", null)).toBe(-1);
+  });
+});
+
+describe("a rollout to several servers", () => {
+  const servers = [
+    { jobId: "dpl_a", serverId: "s1", serverName: "web-1", batch: 0, status: "succeeded", reason: null, failedStep: null, steps: [] },
+    { jobId: "dpl_b", serverId: "s2", serverName: "web-2", batch: 1, status: "failed", reason: null, failedStep: "Migrate", steps: [] },
+    { jobId: "dpl_c", serverId: "s3", serverName: "web-3", batch: 2, status: "cancelled", reason: "rollout_stopped", failedStep: null, steps: [] },
+  ];
+  const row = { id: "dpl_b", repository: "acme/web", environmentName: "Production", commitSha: "abcdef1234", status: "failed", reason: null, failedStep: "Migrate", rollbackOf: null, createdAt: "2026-12-09T12:00:00Z", finishedAt: "2026-12-09T12:05:00Z", durationMs: 1, steps: [], servers };
+  it("says where it stopped and what was never touched, and points at that server", () => {
+    expect(deployHeadline(row)).toBe("acme/web abcdef1 to Production: stopped after 1 of 3 servers: “Migrate” failed on web-2. Not touched: web-3.");
+    expect(deployNextAction(row)).toEqual({ kind: "why_failed", label: "See why “Migrate” failed on web-2" });
+  });
+  it("groups servers by batch with one word each", () => {
+    expect(rolloutBatchViews(servers).map((b) => b.servers.map((s) => `${s.name}: ${s.word}`))).toEqual([["web-1: done"], ["web-2: “Migrate” failed"], ["web-3: not touched"]]);
+    expect(serverTone({ status: "held", reason: null })).toBe("waiting");
   });
 });

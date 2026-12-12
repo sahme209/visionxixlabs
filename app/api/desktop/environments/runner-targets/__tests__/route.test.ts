@@ -29,7 +29,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   m.session.mockResolvedValue(session);
   m.env.mockResolvedValue({ id: "env_1", organizationId: "org-1", name: "Production" });
-  m.server.mockResolvedValue({ id: "srv_1", name: "box-1", status: "active" });
+  m.servers.mockResolvedValue([{ id: "srv_1", name: "box-1", status: "active" }, { id: "srv_2", name: "box-2", status: "active" }, { id: "srv_3", name: "box-3", status: "active" }]);
   m.service.mockResolvedValue(null); m.workflow.mockResolvedValue(null); m.hosting.mockResolvedValue(null);
   m.upsert.mockImplementation(async ({ create }) => ({ id: "t1", ...create }));
   m.audit.mockResolvedValue(undefined);
@@ -70,11 +70,26 @@ describe("POST runner target", () => {
   it("refuses bad input and a server from another workspace", async () => {
     expect((await post({ environmentId: "env_1", repositoryFullName: "nope", serverId: "srv_1" })).status).toBe(422);
     expect((await post({ environmentId: "env_1", repositoryFullName: "acme/web", serverId: "bad id" })).status).toBe(422);
-    m.server.mockResolvedValue(null);
     expect((await post({ environmentId: "env_1", repositoryFullName: "acme/web", serverId: "srv_9" })).status).toBe(404);
-    expect(m.server.mock.calls[0]![0].where).toEqual({ id: "srv_9", organizationId: "org-1" });
+    expect(m.servers.mock.calls.at(-1)![0].where).toEqual({ id: { in: ["srv_9"] }, organizationId: "org-1" });
+    expect((await post({ environmentId: "env_1", repositoryFullName: "acme/web", serverIds: ["srv_1", "srv_1"] })).status).toBe(422);
+    expect((await post({ environmentId: "env_1", repositoryFullName: "acme/web", serverIds: [] })).status).toBe(422);
+    expect((await post({ environmentId: "env_1", repositoryFullName: "acme/web", serverIds: ["srv_1", "srv_2"], rolloutWindow: "5%" })).status).toBe(422);
     m.session.mockResolvedValue(null);
     expect((await post({ environmentId: "env_1", repositoryFullName: "acme/web", serverId: "srv_1" })).status).toBe(401);
+  });
+});
+
+describe("POST a rollout across several servers", () => {
+  it("keeps the servers in order with the rolling window, and says it in the audit line", async () => {
+    const res = await post({ environmentId: "env_1", repositoryFullName: "acme/web", serverIds: ["srv_3", "srv_1", "srv_2"], rolloutWindow: "1" });
+    expect(res.status).toBe(200);
+    expect(m.upsert.mock.calls[0]![0].create).toMatchObject({ serverId: "srv_3", serverIds: ["srv_3", "srv_1", "srv_2"], rolloutWindow: "1" });
+    expect(m.audit.mock.calls[0]![1].summary).toContain("3 V19 Runner servers (box-3, box-1, box-2): one server at a time, in 3 batches");
+  });
+  it("stores no window for one server", async () => {
+    await post({ environmentId: "env_1", repositoryFullName: "acme/web", serverIds: ["srv_1"], rolloutWindow: "50%" });
+    expect(m.upsert.mock.calls[0]![0].create).toMatchObject({ serverIds: ["srv_1"], rolloutWindow: null });
   });
 });
 

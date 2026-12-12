@@ -282,7 +282,7 @@ describe("POST /api/desktop/environments/deploy", () => {
   });
 
   it("hands the exact commit and its .v19/deploy.json, with the environment's variables, to the V19 Runner instead of a workflow", async () => {
-    const runner = { id: "rt1", organizationId: "org-1", environmentId: "env_1", repositoryFullName: "acme/widgets", serverId: "srv1", serverName: "build-1", serverReady: true, serverPlatform: "linux" };
+    const runner = { id: "rt1", organizationId: "org-1", environmentId: "env_1", repositoryFullName: "acme/widgets", serverId: "srv1", serverIds: [], rolloutWindow: null, servers: [{ id: "srv1", name: "build-1", ready: true, platform: "linux" }], window: { kind: "all" }, serverName: "build-1", serverReady: true, notReady: [], rolloutLabel: "On one server" };
     mocks.findEnvironment.mockResolvedValue({ id: "env_1", organizationId: "org-1", slug: "staging", tier: "stage", tags: [] });
     mocks.runnerTarget.mockResolvedValueOnce(runner);
     mocks.digestResult.mockResolvedValue([]);
@@ -305,7 +305,7 @@ describe("POST /api/desktop/environments/deploy", () => {
   });
 
   it("refuses a runner deploy before reserving anything when the server isn't ready or the commit has no valid process file", async () => {
-    const runner = { id: "rt1", organizationId: "org-1", environmentId: "env_1", repositoryFullName: "acme/widgets", serverId: "srv1", serverName: "build-1", serverReady: false, serverPlatform: "linux" };
+    const runner = { id: "rt1", organizationId: "org-1", environmentId: "env_1", repositoryFullName: "acme/widgets", serverId: "srv1", serverIds: [], rolloutWindow: null, servers: [{ id: "srv1", name: "build-1", ready: false, platform: "linux" }], window: { kind: "all" }, serverName: "build-1", serverReady: false, notReady: ["build-1"], rolloutLabel: "On one server" };
     mocks.findEnvironment.mockResolvedValue({ id: "env_1", organizationId: "org-1", slug: "staging", tier: "stage", tags: [] });
     mocks.resolveTenantScopedToken.mockResolvedValue({ ok: true, token: "installation-token" });
     mocks.digestResult.mockResolvedValue([]);
@@ -315,19 +315,19 @@ describe("POST /api/desktop/environments/deploy", () => {
     const offline = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }));
     expect(offline.status).toBe(409);
     expect((await offline.json()).error).toBe("runner_server_not_ready");
-    mocks.runnerTarget.mockResolvedValueOnce({ ...runner, serverReady: true });
+    mocks.runnerTarget.mockResolvedValueOnce({ ...runner, serverReady: true, notReady: [] });
     mocks.deployProcess.mockResolvedValueOnce({ ok: false, error: "deploy_process_missing" });
     const missing = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }));
     expect(missing.status).toBe(409);
     const body = await missing.json();
     expect(body.error).toBe("deploy_process_missing");
     expect(body.message).toContain(".v19/deploy.json");
-    mocks.runnerTarget.mockResolvedValueOnce({ ...runner, serverReady: true });
+    mocks.runnerTarget.mockResolvedValueOnce({ ...runner, serverReady: true, notReady: [] });
     mocks.deployProcess.mockResolvedValueOnce({ ok: false, error: "deploy_process_invalid:pipeline_no_steps" });
     const invalid = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }));
     expect((await invalid.json()).error).toBe("deploy_process_invalid");
     // A Linux process never goes to a Windows runner (and the other way round): said before anything is reserved.
-    mocks.runnerTarget.mockResolvedValueOnce({ ...runner, serverReady: true, serverPlatform: "windows" });
+    mocks.runnerTarget.mockResolvedValueOnce({ ...runner, serverReady: true, servers: runner.servers.map((s) => ({ ...s, platform: "windows" as const })) });
     const mismatch = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }));
     expect(mismatch.status).toBe(409);
     const mismatchBody = await mismatch.json();

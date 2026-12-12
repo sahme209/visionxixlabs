@@ -5,16 +5,17 @@ import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEve
 import { announceDeploymentOutcome } from "@/lib/releaseops/deploymentOutcomeEvents";
 import { recordFailedDeploymentIncident, type FailedDeploymentIncidentRepo } from "@/lib/releaseops/failedDeploymentIncident";
 import { redactSecrets } from "@/lib/ai/contextRedaction";
-import { appendTail, CI_LEASE_MS, cleanStepReports, parsePipeline, type CiPipeline } from "@/lib/ci/ciKernel";
+import { appendTail, CI_LEASE_MS, cleanStepReports, type CiPipeline } from "@/lib/ci/ciKernel";
 import { ciGithubHeaders, ciGithubToken, type CiReport } from "@/lib/ci/ciJobs";
 import { secretsForWorkload } from "@/lib/secrets/secretsStore";
 import { secretEnvKey } from "@/lib/hosting/hostingPlatform";
 import { mergeOutputs, validateOutputs } from "@/lib/releaseops/deploymentOutputs";
 import {
-  DEPLOY_PROCESS_PATH, firstFailedStep, outputsFromLog, isRunnerDeployJobId, pastRunnerDeployLimit, parseDeployProcess, RUNNER_DEPLOY_FINAL, RUNNER_DEPLOY_QUEUE_EXPIRY_MS,
-  runnerDeployExecutionOutcome, runnerDeployJobId, runnerDeployRowId, runnerDeploySummary, type DeployProcessError, type RunnerDeployStatus,
+  DEPLOY_PROCESS_PATH, firstFailedStep, outputsFromLog, isRunnerDeployJobId, pastRunnerDeployLimit, parseDeployProcess, readStoredPipeline, RUNNER_DEPLOY_FINAL, RUNNER_DEPLOY_QUEUE_EXPIRY_MS,
+  runnerDeployExecutionOutcome, runnerDeployJobId, runnerDeployRowId, runnerDeploySummary, serverPipeline, type DeployProcessError, type RunnerDeployStatus,
 } from "./runnerDeployKernel";
 import { serverPlatform } from "./windowsSteps";
+import { focusServer, parseRolloutWindow, ROLLOUT_HELD, ROLLOUT_MAX_SERVERS, ROLLOUT_STOPPED_REASON, rolloutBatches, rolloutOverallStatus, rolloutSentence, rolloutStep, rolloutWindowLabel, type RolloutWindow } from "./rolloutKernel";
 
 /**
  * Governed deploys run by the V19 Runner, the I/O side. A job is created here only by a governed deploy or rollback
@@ -33,18 +34,38 @@ const tableMissing = (error: unknown) => (error as { code?: string } | null)?.co
 
 const takesDeploys = (server: Server) => server.status === "active" && server.ciEnabled === true;
 
+/** The servers of a target, in rollout order: `serverIds` when set, else the one `serverId`. */
+export function targetServerIds(row: { serverId: string; serverIds?: string[] | null }): string[] {
+  const ids = row.serverIds?.length ? row.serverIds : [row.serverId];
+  return [...new Set(ids)].slice(0, ROLLOUT_MAX_SERVERS);
+}
+
 /**
  * The V19 Runner deploy target for a repository in an environment, or null. Throws when storage can't be read,
  * except when the table doesn't exist yet (migration not applied): then no target can exist, and deploys to the
- * other targets must keep working.
+ * other targets must keep working. `serverReady` is true only when every server of the rollout is connected
+ * with jobs on: a rollout that would stall half-way at an offline server is refused before anything runs.
  */
 export async function runnerTargetFor(organizationId: string, environmentId: string, repositoryFullName: string) {
   const row = await prisma.runnerDeployTarget.findUnique({ where: { environmentId_repositoryFullName: { environmentId, repositoryFullName: repositoryFullName.toLowerCase() } } })
     .catch((error: unknown) => { if (tableMissing(error)) return null; throw error; });
   if (!row || row.organizationId !== organizationId) return null;
-  const server = await prisma.hostingServer.findUnique({ where: { id: row.serverId }, select: { organizationId: true, status: true, ciEnabled: true, name: true, facts: true } });
-  if (!server || server.organizationId !== organizationId) return null;
-  return { ...row, serverName: server.name, serverReady: server.status === "active" && server.ciEnabled === true, serverPlatform: serverPlatform(server.facts) };
+  const ids = targetServerIds(row);
+  const found = await prisma.hostingServer.findMany({ where: { id: { in: ids }, organizationId }, select: { id: true, status: true, ciEnabled: true, name: true, facts: true } });
+  const byId = new Map(found.map((server) => [server.id, server]));
+  const servers = ids.flatMap((id) => { const server = byId.get(id); return server ? [{ id, name: server.name, ready: server.status === "active" && server.ciEnabled === true, platform: serverPlatform(server.facts) }] : []; });
+  if (servers.length === 0) return null;
+  const parsedWindow = parseRolloutWindow(row.rolloutWindow);
+  const window: RolloutWindow = parsedWindow.ok ? parsedWindow.window : { kind: "count", size: 1 };
+  const notReady = servers.filter((server) => !server.ready).map((server) => server.name);
+  return {
+    ...row, servers, window,
+    /** The server's name, or "3 servers" for a rollout: used in sentences. */
+    serverName: servers.length === 1 ? servers[0].name : `${servers.length} servers`,
+    serverReady: notReady.length === 0 && servers.length === ids.length,
+    notReady: servers.length === ids.length ? notReady : [...notReady, ...Array.from({ length: ids.length - servers.length }, () => "a removed server")],
+    rolloutLabel: rolloutWindowLabel(window, servers.length),
+  };
 }
 export type RunnerTarget = NonNullable<Awaited<ReturnType<typeof runnerTargetFor>>>;
 
@@ -59,22 +80,33 @@ export async function readDeployProcessAt(token: string, owner: string, name: st
 
 /**
  * Called by a governed deploy or rollback after every gate passed and the execution was reserved: moves the
- * reservation to queued and records the job the runner will run, in one transaction.
+ * reservation to queued and records one job per server, in one transaction. The first batch is queued at once;
+ * later batches are held until every server before them succeeded. Returns the first server's job id.
  */
 export async function startRunnerDeploy(input: {
-  organizationId: string; executionId: string; target: { id: string; serverId: string; environmentId: string };
+  organizationId: string; executionId: string; target: { id: string; environmentId: string; servers: ReadonlyArray<{ id: string; name: string }>; window: RolloutWindow };
   owner: string; name: string; commitSha: string; pipeline: CiPipeline; skippedVariables: string[]; rollbackOf?: string | null; triggeredByUserId: string | null;
-}): Promise<string | null> {
+}, now = new Date()): Promise<string | null> {
+  const batches = rolloutBatches(input.target.servers.slice(0, ROLLOUT_MAX_SERVERS), input.target.window);
+  if (batches.length === 0) return null;
+  const total = batches.reduce((n, batch) => n + batch.length, 0);
   try {
     return await prisma.$transaction(async (tx) => {
       const moved = await tx.deploymentExecution.updateMany({ where: { id: input.executionId, organizationId: input.organizationId, status: "reserved" }, data: { status: "queued", deployMode: "runner" } });
       if (moved.count !== 1) return null;
-      const job = await tx.runnerDeployJob.create({ data: {
-        organizationId: input.organizationId, executionId: input.executionId, targetId: input.target.id, serverId: input.target.serverId, environmentId: input.target.environmentId,
-        owner: input.owner, name: input.name, commitSha: input.commitSha, pipeline: input.pipeline as object, skippedVariables: input.skippedVariables.slice(0, 50),
-        rollbackOf: input.rollbackOf ?? null, triggeredByUserId: input.triggeredByUserId,
-      } });
-      return runnerDeployJobId(job.id);
+      let first: string | null = null;
+      for (const [index, batch] of batches.entries()) {
+        for (const server of batch) {
+          const job = await tx.runnerDeployJob.create({ data: {
+            organizationId: input.organizationId, executionId: input.executionId, targetId: input.target.id, serverId: server.id, environmentId: input.target.environmentId,
+            batch: index, status: index === 0 ? "queued" : ROLLOUT_HELD, queuedAt: index === 0 ? now : null,
+            owner: input.owner, name: input.name, commitSha: input.commitSha, pipeline: serverPipeline(input.pipeline, server, index, batches.length, total) as object, skippedVariables: input.skippedVariables.slice(0, 50),
+            rollbackOf: input.rollbackOf ?? null, triggeredByUserId: input.triggeredByUserId,
+          } });
+          first ??= runnerDeployJobId(job.id);
+        }
+      }
+      return first;
     });
   } catch {
     return null;
@@ -96,12 +128,12 @@ export async function waitingRunnerDeploys(server: Server): Promise<number> {
 export async function claimRunnerDeploy(server: Server, now = new Date()): Promise<{ jobId: string; commitSha: string; repository: string; pipeline: CiPipeline; secrets: Array<[string, string]> } | null> {
   if (!takesDeploys(server)) return null;
   for (let attempt = 0; attempt < 3; attempt++) {
-    const job = await prisma.runnerDeployJob.findFirst({ where: { organizationId: server.organizationId, serverId: server.id, status: "queued", cancelRequested: false }, orderBy: { createdAt: "asc" } })
+    const job = await prisma.runnerDeployJob.findFirst({ where: { organizationId: server.organizationId, serverId: server.id, status: "queued", cancelRequested: false }, orderBy: [{ queuedAt: "asc" }, { createdAt: "asc" }] })
       .catch((error: unknown) => { if (tableMissing(error)) return null; throw error; });
     if (!job) return null;
     const won = await prisma.runnerDeployJob.updateMany({ where: { id: job.id, status: "queued" }, data: { status: "running", claimedAt: now, leaseExpiresAt: new Date(now.getTime() + CI_LEASE_MS) } });
     if (won.count !== 1) continue;
-    const parsed = parsePipeline(JSON.stringify(job.pipeline));
+    const parsed = readStoredPipeline(job.pipeline);
     if (!parsed.ok) {
       await finishRunnerDeploy(job.id, server.organizationId, { status: "failed", exitCode: null, reason: "pipeline_invalid" }, now);
       continue;
@@ -116,7 +148,8 @@ export async function claimRunnerDeploy(server: Server, now = new Date()): Promi
     const secrets = parsed.pipeline.secrets?.length
       ? (await secretsForWorkload(server.organizationId, parsed.pipeline.secrets, job.environmentId, { kind: "deployment", key: `runner:${repository}:${job.environmentId}`, id: job.executionId, label: `Deploy of ${repository}` }, now).catch(() => ({ values: [] as Array<[string, string]> }))).values.map(([n, v]) => [secretEnvKey(n), v] as [string, string])
       : [];
-    await audit(server.organizationId, null, "runner_deploy.started", job.executionId, `A V19 Runner started deploying ${repository}@${job.commitSha.slice(0, 12)} (${parsed.pipeline.steps.length} step${parsed.pipeline.steps.length === 1 ? "" : "s"})`, { jobId: runnerDeployJobId(job.id), serverId: server.id, steps: parsed.pipeline.steps.map((s) => s.name), secrets: secrets.map(([k]) => k) });
+    const where = parsed.pipeline.env.V19_SERVERS && parsed.pipeline.env.V19_SERVERS !== "1" ? ` on ${parsed.pipeline.env.V19_SERVER ?? "a server"} (batch ${parsed.pipeline.env.V19_BATCH ?? "?"})` : "";
+    await audit(server.organizationId, null, "runner_deploy.started", job.executionId, `A V19 Runner started deploying ${repository}@${job.commitSha.slice(0, 12)}${where} (${parsed.pipeline.steps.length} step${parsed.pipeline.steps.length === 1 ? "" : "s"})`, { jobId: runnerDeployJobId(job.id), serverId: server.id, batch: job.batch, steps: parsed.pipeline.steps.map((s) => s.name), secrets: secrets.map(([k]) => k) });
     return { jobId: runnerDeployJobId(job.id), commitSha: job.commitSha, repository, pipeline: parsed.pipeline, secrets };
   }
   return null;
@@ -144,7 +177,7 @@ export async function runnerDeploySourceLink(server: Server, jobId: string, fetc
 export async function reportRunnerDeploy(server: Server, jobId: string, report: CiReport, now = new Date()): Promise<{ ok: true; cancel: boolean } | { ok: false; error: string; status: number }> {
   const job = await running(server, jobId);
   if (!job) return { ok: false, error: "job_not_found", status: 404 };
-  const parsed = parsePipeline(JSON.stringify(job.pipeline));
+  const parsed = readStoredPipeline(job.pipeline);
   const steps = parsed.ok && report.steps !== undefined ? cleanStepReports(report.steps, parsed.pipeline) : null;
   const log = typeof report.log === "string" ? report.log.slice(0, 1_000_000) : "";
   const progress = { ...(log ? { logTail: appendTail(job.logTail, log) } : {}), ...(steps ? { steps: steps as object[] } : {}) };
@@ -197,69 +230,159 @@ async function recordOutputs(organizationId: string, executionId: string, pairs:
   } catch { /* best-effort */ }
 }
 
-/** Closes a deploy once, and its deployment execution with it; true only when this call closed it. */
+/**
+ * Ends one server's job once (true only when this call ended it), then moves the rollout on: the next batch is
+ * released, untouched servers are cancelled when something went wrong, and the deployment execution is closed
+ * once every server's job has ended.
+ */
 export async function finishRunnerDeploy(id: string, organizationId: string, outcome: { status: RunnerDeployStatus; exitCode: number | null; reason: string | null }, now = new Date()): Promise<boolean> {
-  const job = await prisma.runnerDeployJob.findFirst({ where: { id, organizationId } });
-  if (!job || RUNNER_DEPLOY_FINAL.includes(job.status as RunnerDeployStatus)) return false;
-  const parsed = parsePipeline(JSON.stringify(job.pipeline));
-  const failedStep = parsed.ok && outcome.status !== "succeeded" ? firstFailedStep(parsed.pipeline, job.steps) : null;
-  const durationMs = now.getTime() - job.createdAt.getTime();
-  const done = await prisma.runnerDeployJob.updateMany({ where: { id, status: job.status }, data: { status: outcome.status, exitCode: outcome.exitCode, reason: outcome.reason, failedStep, finishedAt: now, durationMs, leaseExpiresAt: null } });
-  if (done.count !== 1) return false;
-  const result = runnerDeployExecutionOutcome(outcome.status);
-  const execution = await prisma.deploymentExecution.findFirst({ where: { id: job.executionId, organizationId } }).catch(() => null);
-  if (!execution || execution.status === "completed") return true;
-  const moved = await prisma.deploymentExecution.updateMany({ where: { id: execution.id, organizationId, status: execution.status }, data: { status: result.status, conclusion: result.conclusion, lastObservedAt: now, completedAt: now } }).catch(() => ({ count: 0 }));
-  if (moved.count !== 1) return true;
-  const summary = runnerDeploySummary(outcome.status, outcome.reason, failedStep);
-  await audit(organizationId, null, "release.deploy_completed", execution.id, summary, { repositoryFullName: execution.repositoryFullName, environmentId: execution.environmentId, runner: true, jobId: runnerDeployJobId(job.id), status: outcome.status, failedStep, exitCode: outcome.exitCode, durationMs }, result.conclusion === "success" ? "ok" : "error");
-  await announceDeploymentOutcome(execution, result.conclusion ?? "failure").catch(() => undefined);
-  if (outcome.status === "failed" || outcome.status === "timed_out") await recordFailedDeploymentIncident(prisma as unknown as FailedDeploymentIncidentRepo, { execution, conclusion: "failure", rollback: "not_started", workflowUrl: null }).catch(() => undefined);
+  const job = await closeJob(id, organizationId, outcome, now);
+  if (!job) return false;
+  await settleRollout(organizationId, job.executionId, now);
   return true;
+}
+
+async function closeJob(id: string, organizationId: string, outcome: { status: RunnerDeployStatus; exitCode: number | null; reason: string | null }, now: Date) {
+  const job = await prisma.runnerDeployJob.findFirst({ where: { id, organizationId } });
+  if (!job || RUNNER_DEPLOY_FINAL.includes(job.status as RunnerDeployStatus)) return null;
+  const parsed = readStoredPipeline(job.pipeline);
+  const failedStep = parsed.ok && outcome.status !== "succeeded" ? firstFailedStep(parsed.pipeline, job.steps) : null;
+  const durationMs = now.getTime() - (job.claimedAt ?? job.createdAt).getTime();
+  const done = await prisma.runnerDeployJob.updateMany({ where: { id, status: job.status }, data: { status: outcome.status, exitCode: outcome.exitCode, reason: outcome.reason, failedStep, finishedAt: now, durationMs: job.claimedAt ? durationMs : null, leaseExpiresAt: null } });
+  return done.count === 1 ? job : null;
+}
+
+/**
+ * Moves one rollout on from its jobs as they are now (rules in rolloutKernel). Safe to run twice at once: each
+ * change is guarded on the status it read, and the execution closes in one guarded update.
+ */
+export async function settleRollout(organizationId: string, executionId: string, now = new Date()): Promise<void> {
+  for (let pass = 0; pass < 4; pass++) {
+    const jobs = await prisma.runnerDeployJob.findMany({ where: { organizationId, executionId }, orderBy: [{ batch: "asc" }, { createdAt: "asc" }] });
+    const step = rolloutStep(jobs);
+    if (step.release.length) {
+      await prisma.runnerDeployJob.updateMany({ where: { id: { in: step.release }, status: ROLLOUT_HELD }, data: { status: "queued", queuedAt: now } });
+      const batch = jobs.find((job) => job.id === step.release[0])?.batch ?? 0;
+      await audit(organizationId, null, "runner_deploy.batch_started", executionId, `Batch ${batch + 1} of the rollout is released to ${step.release.length} server${step.release.length === 1 ? "" : "s"}: every server before it succeeded.`, { jobIds: step.release.map(runnerDeployJobId), batch });
+    }
+    if (step.cancel.length) {
+      for (const jobId of step.cancel) await closeJob(jobId, organizationId, { status: "cancelled", exitCode: null, reason: ROLLOUT_STOPPED_REASON }, now);
+      continue; // read again: the close may now be due
+    }
+    if (step.close) await closeExecution(organizationId, executionId, jobs, step.close.status, step.close.cause, now);
+    return;
+  }
+}
+
+async function closeExecution(organizationId: string, executionId: string, jobs: Array<{ id: string; serverId: string; batch: number; status: string; reason: string | null; failedStep: string | null; exitCode: number | null; claimedAt: Date | null; createdAt: Date }>, status: RunnerDeployStatus, cause: { id: string; status: string; reason: string | null; failedStep: string | null } | null, now: Date): Promise<void> {
+  const result = runnerDeployExecutionOutcome(status);
+  const execution = await prisma.deploymentExecution.findFirst({ where: { id: executionId, organizationId } }).catch(() => null);
+  if (!execution || execution.status === "completed") return;
+  const moved = await prisma.deploymentExecution.updateMany({ where: { id: execution.id, organizationId, status: execution.status }, data: { status: result.status, conclusion: result.conclusion, lastObservedAt: now, completedAt: now } }).catch(() => ({ count: 0 }));
+  if (moved.count !== 1) return;
+  const causeJob = cause ? jobs.find((job) => job.id === cause.id) ?? null : null;
+  const durationMs = now.getTime() - Math.min(...jobs.map((job) => job.createdAt.getTime()));
+  let summary = runnerDeploySummary(status, cause?.reason ?? (status === "cancelled" ? "cancelled_by_person" : null), cause?.failedStep ?? null);
+  if (jobs.length > 1) {
+    const names = await serverNames(organizationId, jobs.map((job) => job.serverId));
+    // Statuses as they are now: the jobs this pass cancelled are re-read so "Not touched" lists them.
+    const latest = await prisma.runnerDeployJob.findMany({ where: { organizationId, executionId }, select: { id: true, serverId: true, batch: true, status: true, reason: true, failedStep: true } }).catch(() => jobs);
+    summary = rolloutSentence(latest.map((job) => ({ jobId: job.id, serverId: job.serverId, serverName: names.get(job.serverId) ?? null, batch: job.batch, status: job.status, reason: job.reason, failedStep: job.failedStep })));
+  }
+  await audit(organizationId, null, "release.deploy_completed", execution.id, summary, {
+    repositoryFullName: execution.repositoryFullName, environmentId: execution.environmentId, runner: true, status, durationMs,
+    jobId: runnerDeployJobId((causeJob ?? jobs[0]).id), failedStep: cause?.failedStep ?? null, exitCode: causeJob?.exitCode ?? null,
+    ...(jobs.length > 1 ? { servers: jobs.map((job) => ({ jobId: runnerDeployJobId(job.id), serverId: job.serverId, batch: job.batch })) } : {}),
+  }, result.conclusion === "success" ? "ok" : "error");
+  await announceDeploymentOutcome(execution, result.conclusion ?? "failure").catch(() => undefined);
+  if (status === "failed" || status === "timed_out") await recordFailedDeploymentIncident(prisma as unknown as FailedDeploymentIncidentRepo, { execution, conclusion: "failure", rollback: "not_started", workflowUrl: null }).catch(() => undefined);
+}
+
+async function serverNames(organizationId: string, ids: string[]): Promise<Map<string, string>> {
+  const rows = await prisma.hostingServer.findMany({ where: { id: { in: [...new Set(ids)] }, organizationId }, select: { id: true, name: true } }).catch(() => []);
+  return new Map(rows.map((row) => [row.id, row.name]));
 }
 
 /**
  * 5-minute cron: a silent runner loses its deploy (the outcome is said to be not known, never a success);
- * a deploy past its time limit is closed; a deploy no runner takes in 30 minutes is cancelled before anything ran.
+ * a deploy past its time limit is closed; a server's job no runner takes within 30 minutes of its turn is
+ * cancelled before anything ran on it (which stops the rest of the rollout); and a rollout left with held jobs
+ * whose turn should have come is moved on.
  */
 export async function sweepRunnerDeploys(now = new Date()): Promise<{ timedOut: number; expired: number }> {
   const stale = await prisma.runnerDeployJob.findMany({ where: { status: "running", leaseExpiresAt: { lt: now } }, take: 50, select: { id: true, organizationId: true } });
   const long = await prisma.runnerDeployJob.findMany({ where: { status: "running", claimedAt: { lt: new Date(now.getTime() - 65 * 60_000) } }, take: 50, select: { id: true, organizationId: true } });
-  const old = await prisma.runnerDeployJob.findMany({ where: { status: "queued", createdAt: { lt: new Date(now.getTime() - RUNNER_DEPLOY_QUEUE_EXPIRY_MS) } }, take: 50, select: { id: true, organizationId: true } });
+  const cutoff = new Date(now.getTime() - RUNNER_DEPLOY_QUEUE_EXPIRY_MS);
+  const old = await prisma.runnerDeployJob.findMany({ where: { status: "queued", OR: [{ queuedAt: { lt: cutoff } }, { queuedAt: null, createdAt: { lt: cutoff } }] }, take: 50, select: { id: true, organizationId: true } });
   const close = async (jobs: Array<{ id: string; organizationId: string }>, outcome: { status: RunnerDeployStatus; exitCode: null; reason: string }) =>
     (await Promise.allSettled(jobs.map((job) => finishRunnerDeploy(job.id, job.organizationId, outcome, now)))).filter((r) => r.status === "fulfilled" && r.value).length;
   const timedOut = (await close(stale, { status: "timed_out", exitCode: null, reason: "runner_stopped_reporting" })) + (await close(long, { status: "timed_out", exitCode: null, reason: "ran_past_its_time_limit" }));
   const expired = await close(old, { status: "cancelled", exitCode: null, reason: "no_runner_available" });
+  const held = await prisma.runnerDeployJob.findMany({ where: { status: ROLLOUT_HELD, updatedAt: { lt: new Date(now.getTime() - 10 * 60_000) } }, take: 50, distinct: ["executionId"], select: { executionId: true, organizationId: true } }).catch(() => []);
+  await Promise.allSettled(held.map((row) => settleRollout(row.organizationId, row.executionId, now)));
   return { timedOut, expired };
 }
 
-/** A person stops a deploy: waiting stops at once, running stops at the runner's next report. */
+/**
+ * A person stops a deploy: every server not started yet is never touched, and a server running a step stops at
+ * its runner's next report. Steps already run are not undone, and the audit line says so.
+ */
 export async function cancelRunnerDeploy(organizationId: string, jobId: string, userId: string, now = new Date()): Promise<{ ok: true } | { ok: false; error: "job_not_found" | "job_finished" }> {
   if (!isRunnerDeployJobId(jobId)) return { ok: false, error: "job_not_found" };
   const job = await prisma.runnerDeployJob.findFirst({ where: { id: runnerDeployRowId(jobId), organizationId } });
   if (!job) return { ok: false, error: "job_not_found" };
-  if (RUNNER_DEPLOY_FINAL.includes(job.status as RunnerDeployStatus)) return { ok: false, error: "job_finished" };
-  await prisma.runnerDeployJob.updateMany({ where: { id: job.id, status: job.status }, data: { cancelRequested: true } });
-  if (job.status === "queued") await finishRunnerDeploy(job.id, organizationId, { status: "cancelled", exitCode: null, reason: "cancelled_by_person" }, now);
-  await audit(organizationId, userId, "runner_deploy.cancel_requested", job.executionId, `Stop requested for the deploy of ${job.owner}/${job.name}@${job.commitSha.slice(0, 12)}${job.status === "running" ? ". Steps already run are not undone." : ""}`);
+  const jobs = await prisma.runnerDeployJob.findMany({ where: { organizationId, executionId: job.executionId }, orderBy: [{ batch: "asc" }, { createdAt: "asc" }] });
+  const open = jobs.filter((row) => !RUNNER_DEPLOY_FINAL.includes(row.status as RunnerDeployStatus));
+  if (open.length === 0) return { ok: false, error: "job_finished" };
+  await prisma.runnerDeployJob.updateMany({ where: { id: { in: open.map((row) => row.id) }, status: { notIn: [...RUNNER_DEPLOY_FINAL] } }, data: { cancelRequested: true } });
+  const running = open.filter((row) => row.status === "running");
+  const waiting = open.filter((row) => row.status === "queued" || row.status === ROLLOUT_HELD);
+  // With a server running, it carries the person's stop when it reports; servers not started are cancelled now
+  // as untouched. With none running, the first waiting server carries the stop and the rest are untouched.
+  for (const [index, row] of waiting.entries()) {
+    const reason = running.length === 0 && index === 0 ? "cancelled_by_person" : ROLLOUT_STOPPED_REASON;
+    await closeJob(row.id, organizationId, { status: "cancelled", exitCode: null, reason }, now);
+  }
+  await settleRollout(organizationId, job.executionId, now);
+  const many = jobs.length > 1;
+  await audit(organizationId, userId, "runner_deploy.cancel_requested", job.executionId, `Stop requested for the deploy of ${job.owner}/${job.name}@${job.commitSha.slice(0, 12)}${many ? ` (${waiting.length} server${waiting.length === 1 ? "" : "s"} not started will not be touched)` : ""}${running.length ? ". Steps already run are not undone." : ""}`);
   return { ok: true };
 }
 
-/** Recent runner deploys for the cockpit Runners page and the desktop Runs view. */
+export type RunnerDeployServerRow = { jobId: string; serverId: string; serverName: string | null; batch: number; status: string; reason: string | null; failedStep: string | null; steps: Array<{ name: string; status: string }> };
+
+/**
+ * Recent runner deploys for the cockpit Runners page and the desktop Runs view: one row per deploy (a rollout to
+ * several servers is one row), with each server's own job, batch and steps.
+ */
 export async function listRunnerDeploys(organizationId: string, take = 20) {
-  const rows = await prisma.runnerDeployJob.findMany({ where: { organizationId }, orderBy: { createdAt: "desc" }, take, select: { id: true, executionId: true, owner: true, name: true, commitSha: true, environmentId: true, serverId: true, status: true, reason: true, failedStep: true, rollbackOf: true, skippedVariables: true, createdAt: true, finishedAt: true, durationMs: true, pipeline: true, steps: true, triggeredByUserId: true } });
-  // Names only for reading: a missing or unreadable name leaves the sentence without "to <environment>".
+  const rows = await prisma.runnerDeployJob.findMany({ where: { organizationId }, orderBy: [{ createdAt: "desc" }, { batch: "asc" }], take: take * 4, select: { id: true, executionId: true, owner: true, name: true, commitSha: true, environmentId: true, serverId: true, batch: true, status: true, reason: true, failedStep: true, rollbackOf: true, skippedVariables: true, createdAt: true, finishedAt: true, durationMs: true, pipeline: true, steps: true, triggeredByUserId: true } });
+  // Names only for reading: a missing or unreadable name leaves the sentence without it.
   const envIds = [...new Set(rows.map((row) => row.environmentId))];
   const envs = envIds.length ? await prisma.environment.findMany({ where: { id: { in: envIds }, organizationId }, select: { id: true, name: true } }).catch(() => []) : [];
   const envName = new Map(envs.map((e) => [e.id, e.name]));
-  return rows.map((row) => {
-    const parsed = parsePipeline(JSON.stringify(row.pipeline));
+  const names = await serverNames(organizationId, rows.map((row) => row.serverId));
+  const groups = new Map<string, typeof rows>();
+  for (const row of rows) groups.set(row.executionId, [...(groups.get(row.executionId) ?? []), row]);
+  return [...groups.values()].slice(0, take).map((jobs) => {
+    jobs.sort((a, b) => a.batch - b.batch || a.createdAt.getTime() - b.createdAt.getTime());
+    const servers: RunnerDeployServerRow[] = jobs.map((row) => {
+      const parsed = readStoredPipeline(row.pipeline);
+      return {
+        jobId: runnerDeployJobId(row.id), serverId: row.serverId, serverName: names.get(row.serverId) ?? null, batch: row.batch, status: row.status, reason: row.reason, failedStep: row.failedStep,
+        steps: parsed.ok ? parsed.pipeline.steps.map((s, i) => ({ name: s.name, status: (Array.isArray(row.steps) ? (row.steps[i] as { status?: string } | undefined)?.status : undefined) ?? "waiting" })) : [],
+      };
+    });
+    const focus = focusServer(servers);
+    const head = jobs[0];
+    const finished = jobs.every((row) => RUNNER_DEPLOY_FINAL.includes(row.status as RunnerDeployStatus));
+    const finishedAt = finished ? new Date(Math.max(...jobs.map((row) => (row.finishedAt ?? row.createdAt).getTime()))) : null;
     return {
-      id: runnerDeployJobId(row.id), executionId: row.executionId, repository: `${row.owner}/${row.name}`, commitSha: row.commitSha, environmentId: row.environmentId, environmentName: envName.get(row.environmentId) ?? null, serverId: row.serverId,
-      status: row.status, reason: row.reason, failedStep: row.failedStep, rollbackOf: row.rollbackOf, skippedVariables: row.skippedVariables,
-      createdAt: row.createdAt.toISOString(), finishedAt: row.finishedAt?.toISOString() ?? null, durationMs: row.durationMs,
-      steps: parsed.ok ? parsed.pipeline.steps.map((s, i) => ({ name: s.name, status: (Array.isArray(row.steps) ? (row.steps[i] as { status?: string } | undefined)?.status : undefined) ?? "waiting" })) : [],
-      triggeredByUserId: row.triggeredByUserId,
+      id: focus.jobId, executionId: head.executionId, repository: `${head.owner}/${head.name}`, commitSha: head.commitSha, environmentId: head.environmentId, environmentName: envName.get(head.environmentId) ?? null, serverId: focus.serverId,
+      status: rolloutOverallStatus(servers), reason: focus.reason, failedStep: focus.failedStep, rollbackOf: head.rollbackOf, skippedVariables: head.skippedVariables,
+      createdAt: head.createdAt.toISOString(), finishedAt: finishedAt?.toISOString() ?? null, durationMs: finishedAt ? finishedAt.getTime() - head.createdAt.getTime() : null,
+      steps: focus.steps, servers: servers.length > 1 ? servers : undefined,
+      triggeredByUserId: head.triggeredByUserId,
     };
   });
 }

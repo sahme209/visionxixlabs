@@ -213,3 +213,12 @@ export function expandWindowsProcess(input: Record<string, unknown>): { ok: true
 export function linuxProcessHasKinds(input: Record<string, unknown>): boolean {
   return Array.isArray(input.steps) && (input.steps as unknown[]).some((s) => obj(s)?.kind !== undefined || obj(s)?.with !== undefined);
 }
+
+/** The mismatch sentence for the first server of a (rolling) target whose platform differs from the process, or null. */
+export function rolloutPlatformMismatch(processOs: RunnerPlatform, servers: ReadonlyArray<{ name: string; platform: RunnerPlatform }>): string | null {
+  for (const server of servers) {
+    const mismatch = runnerPlatformMismatch(processOs, server.platform, server.name);
+    if (mismatch) return mismatch;
+  }
+  return null;
+}
