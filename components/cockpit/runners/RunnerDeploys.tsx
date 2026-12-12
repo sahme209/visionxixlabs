@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatDuration } from "@/lib/ci/ciKernel";
-import { deployHeadline, deployNextAction, deploySummary, failedStepLine, logRefreshMs, orderDeploys, stepProgress, stepTone, type DeployRowInput } from "@/lib/runnerDeploy/deployPresentation";
+import { deployHeadline, deployNextAction, deploySummary, failedStepLine, logRefreshMs, orderDeploys, rolloutBatchViews, stepProgress, stepTone, type DeployRowInput } from "@/lib/runnerDeploy/deployPresentation";
 
 export type RunnerDeploy = DeployRowInput & { executionId: string; skippedVariables: string[] };
 
@@ -13,6 +13,7 @@ const CHIP: Record<string, string> = {
   failed: "border-red-400/50 bg-red-400/10 text-red-100",
   skipped: "border-white/8 text-zinc-500 line-through",
   waiting: "border-white/10 text-zinc-400",
+  untouched: "border-white/8 text-zinc-500",
 };
 
 const DOT: Record<string, string | undefined> = { succeeded: "green", failed: "red", timed_out: "red", running: "blue", queued: undefined, cancelled: undefined };
@@ -20,6 +21,8 @@ const DOT: Record<string, string | undefined> = { succeeded: "green", failed: "r
 /** Governed deploys the runners carried out: live and recently broken first, one next action on each row, the log one press away. */
 export function RunnerDeploys({ deploys, canCancel, onChanged }: { deploys: RunnerDeploy[] | null; canCancel: boolean; onChanged: () => Promise<void> | void }) {
   const [open, setOpen] = useState<string>();
+  // Which server's log and steps are shown for a rollout to several servers; by default the one to look at.
+  const [picked, setPicked] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string>();
   const [note, setNote] = useState<{ id: string; text: string; tone: "ok" | "bad" }>();
   const now = Date.now();
@@ -43,7 +46,7 @@ export function RunnerDeploys({ deploys, canCancel, onChanged }: { deploys: Runn
     const res = await fetch("/api/control/runners", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "cancel_deploy", jobId: id }) }).catch(() => null);
     const body = res ? await res.json().catch(() => null) as { ok?: boolean; error?: string } | null : null;
     const ok = Boolean(res?.ok && body?.ok);
-    setNote({ id, tone: ok ? "ok" : "bad", text: ok ? "Stop requested. A waiting deploy stops now; a running one stops at its next step. Steps already run are not undone." : body?.error === "job_finished" ? "That deploy has already finished." : body?.error === "forbidden_role" ? "Your role can't stop deploys." : "The deploy couldn't be stopped. Try again." });
+    setNote({ id, tone: ok ? "ok" : "bad", text: ok ? "Stop requested. Servers not started yet won't be touched; a running one stops at its next step. Steps already run are not undone." : body?.error === "job_finished" ? "That deploy has already finished." : body?.error === "forbidden_role" ? "Your role can't stop deploys." : "The deploy couldn't be stopped. Try again." });
     await onChanged();
     setBusy(undefined);
   }
@@ -60,9 +63,13 @@ export function RunnerDeploys({ deploys, canCancel, onChanged }: { deploys: Runn
         {rows.map((deploy) => {
           const action = deployNextAction(deploy);
           const live = deploy.status === "queued" || deploy.status === "running";
-          const progress = live ? stepProgress(deploy.steps) : null;
+          const progress = live && !(deploy.servers && deploy.servers.length > 1) ? stepProgress(deploy.steps) : null;
           const isOpen = open === deploy.id;
           const primary = action.kind === "why_failed" || action.kind === "add_runner";
+          const batches = deploy.servers && deploy.servers.length > 1 ? rolloutBatchViews(deploy.servers) : null;
+          const pickedServer = deploy.servers?.find((server) => server.jobId === picked[deploy.id]);
+          const shown = pickedServer ?? { jobId: deploy.id, status: deploy.status, failedStep: deploy.failedStep, steps: deploy.steps, serverName: deploy.servers?.find((server) => server.jobId === deploy.id)?.serverName ?? null };
+          const shownName = shown.serverName ?? "this server";
           return (
             <li key={deploy.id} className="cockpit-job-row flex-col items-stretch">
               <div className="flex flex-wrap items-start gap-3">
@@ -73,9 +80,24 @@ export function RunnerDeploys({ deploys, canCancel, onChanged }: { deploys: Runn
                     {deploy.durationMs ? `took ${formatDuration(deploy.durationMs)} · ` : ""}
                     started {new Date(deploy.createdAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
                   </p>
-                  {deploy.steps.length > 0 && (
-                    <ol className="mt-2 flex flex-wrap gap-1.5" aria-label="Steps">
-                      {deploy.steps.map((step, i) => {
+                  {batches && (
+                    <ol className="mt-2 flex flex-col gap-1" aria-label="Servers, by batch">
+                      {batches.map((batch) => (
+                        <li key={batch.batch} className="flex flex-wrap items-center gap-1.5 text-xs text-zinc-500">
+                          <span className="w-14 shrink-0">Batch {batch.batch + 1}</span>
+                          {batch.servers.map((server) => (
+                            <button key={server.jobId} type="button" onClick={() => { setPicked((p) => ({ ...p, [deploy.id]: server.jobId })); setOpen(deploy.id); }} aria-pressed={shown.jobId === server.jobId && isOpen} title={`Open the log for ${server.name}`} className={`rounded-full border px-2 py-0.5 text-xs ${CHIP[server.tone]}${shown.jobId === server.jobId && isOpen ? " ring-1 ring-white/30" : ""}`}>
+                              {server.name}<span className="text-zinc-400"> · {server.word}</span>
+                            </button>
+                          ))}
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                  {shown.steps.length > 0 && (
+                    <ol className="mt-2 flex flex-wrap items-center gap-1.5" aria-label={batches ? `Steps on ${shownName}` : "Steps"}>
+                      {batches && <li className="text-xs text-zinc-500">On {shownName}:</li>}
+                      {shown.steps.map((step, i) => {
                         const tone = stepTone(step.status);
                         return <li key={`${i}-${step.name}`} className={`rounded-full border px-2 py-0.5 text-xs ${CHIP[tone]}`} aria-current={tone === "now" ? "step" : undefined}>{step.name}<span className="sr-only"> ({tone === "now" ? "running now" : step.status})</span></li>;
                       })}
@@ -91,7 +113,7 @@ export function RunnerDeploys({ deploys, canCancel, onChanged }: { deploys: Runn
                 </div>
               </div>
               {note?.id === deploy.id && <p role="status" className={`mt-2 text-xs ${note.tone === "ok" ? "text-zinc-300" : "text-red-300"}`}>{note.text}</p>}
-              {isOpen && <DeployLog id={deploy.id} status={deploy.status} failedStep={deploy.failedStep} />}
+              {isOpen && <DeployLog key={shown.jobId} id={shown.jobId} status={shown.status === "held" ? "queued" : shown.status} failedStep={shown.failedStep} label={batches ? `Log from ${shownName}` : undefined} />}
             </li>
           );
         })}
@@ -101,7 +123,7 @@ export function RunnerDeploys({ deploys, canCancel, onChanged }: { deploys: Runn
 }
 
 /** The deploy's log, masked by the server; refreshes every few seconds while the deploy is live and opens at the failed step. */
-function DeployLog({ id, status, failedStep }: { id: string; status: string; failedStep: string | null }) {
+function DeployLog({ id, status, failedStep, label }: { id: string; status: string; failedStep: string | null; label?: string }) {
   const [log, setLog] = useState<string | null>();
   const [failed, setFailed] = useState(false);
   const [readAt, setReadAt] = useState<number>();
@@ -132,6 +154,7 @@ function DeployLog({ id, status, failedStep }: { id: string; status: string; fai
   }, [log, failedStep, status]);
   return (
     <div className="mt-3">
+      {label && <p className="mb-1 text-xs text-zinc-400">{label}</p>}
       {failed && <p role="status" className="text-xs text-zinc-400">{log == null ? "The log couldn't be read right now." : `Couldn't refresh. Showing the log from ${readAt ? new Date(readAt).toLocaleTimeString() : "earlier"}.`} <button type="button" onClick={() => void read()} className="underline">Try again</button></p>}
       {log === undefined && !failed && <p role="status" className="text-xs text-zinc-400">Reading the log…</p>}
       {log != null && (

@@ -43,7 +43,13 @@ Deploy steps run in the same container as test jobs, but with the named secrets.
 
 Keep in sync: `docs/product/runner-deploys.md`, `/docs/runners#deploys`, demo step `18r4`, `lib/runnerDeploy/__tests__` and `app/api/desktop/environments/runner-targets/__tests__`.
 
+Rolling deploys (December 10): a target can name up to 20 ordered servers and a rolling window (all, a count, or N%, `lib/runnerDeploy/rolloutKernel.ts`); one job per server per execution (`held` until its batch), each batch must succeed before the next, a failure or Stop cancels the rest as `rollout_stopped` and lists them as not touched; steps get `V19_SERVER|SERVERS|BATCH`; stored pipelines are re-read with `readStoredPipeline` (no file limits). Migration `20261209130000_runner_deploy_rollouts` must be applied to production with the deploy.
+
 Migration `20261209100000_runner_deploys` must be applied to production with the deploy. Without it, other deploys and test jobs keep working, because a missing table (P2021) means no runner target and no runner deploy, but runner targets can't be saved.
+
+## V19 Watch — V19 Hosting checks with no setup — December 12, 2026
+
+A Watch service linked to a V19 Hosting app (`hostingAppId`) offers "Add V19 Hosting checks" (cockpit Watch, `MetricChecks.tsx`, `POST /api/control/watch` `add_hosting_checks` → `addHostingChecks`, only the missing ones, within the 5-per-service limit, audit `watch.metric_check_created` with `oneClick`). Provider `v19_hosting` needs no connection (`METRIC_CONNECTION` null): queries `5xx_share` and `p95_ms` read `HostingSlotSample` for every `HostingTarget` of that app in the service's environment (`readHostingSeries` in `watchMetricsServer.ts`); `hostingMinuteSeries` (pure, `metricVerification.ts`) adds slots of a minute together, takes the highest slot p95 and leaves out minutes under 5 requests or without a p95 (no traffic is unknown, never 0). Presets `HOSTING_CHECK_PRESETS`: Server errors (warn 50, fail 100, smallest change 1 percentage point), Slow responses (warn 25, fail 50, smallest change 100 ms). Saving or reading one without the link is `hosting_app_not_linked` (unknown, never a pass). During a canary both versions share the slot: never claim it judges the canary alone. Keep `docs/product/v19-watch.md`, `/docs/watch#metric-checks`, `/docs/hosting`, demo step `11w3` and `lib/watch/__tests__/hostingMetricChecks.test.ts` in sync. No migration.
 
 ## V19 Watch metric checks — your own metrics compared with the release before, into rollback — December 9, 2026
 

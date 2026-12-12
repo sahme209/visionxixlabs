@@ -1278,3 +1278,25 @@ html[data-theme="light"] #studio-workspace-content .studio-task-composer .bot-pr
 #studio-workspace-content :is(.studio-tickets-controls > .studio-ticket-search, .studio-repository-toolbar > label) { box-sizing: border-box; height: 32px; min-height: 32px; padding-block: 0; }
 #studio-workspace-content :is(.studio-tickets-controls > .studio-ticket-search, .studio-repository-toolbar > label) > svg { width: 14px; height: 14px; flex: none; }
 #studio-workspace-content :is(.studio-repository-select select, .studio-repository-toolbar .studio-repository-columns > summary) { box-sizing: border-box; height: 32px; min-height: 32px; }
+
+/* Round 106: a long release path fills every row. The gates wrap at the balanced column count (--cols-mid,
+   --cols from balancedColumns) and the last row's gates widen to the full width, so 13 environments read as
+   5 + 5 + 3 with no empty slots and no single gate left alone on a row. The track arrow now also shows on
+   laptops, except before the first gate of a row. Same for Runs → By environment. */
+#studio-workspace-content .release-path { --c: var(--cols-mid, 5); display: flex; flex-wrap: wrap; gap: 12px 28px; }
+#studio-workspace-content .release-path-gate { flex: 1 1 calc((100% - (var(--c) - 1) * 28px) / var(--c) - 1px); min-width: 0; max-width: none; }
+#studio-workspace-content .environment-flow { --c: var(--cols-mid, 5); display: flex; flex-wrap: wrap; gap: 8px 0; }
+#studio-workspace-content .environment-flow > li { display: flex; flex: 1 1 calc((100% - (var(--c) - 1) * 28px) / var(--c) + 27px); min-width: 0; }
+#studio-workspace-content .environment-flow > li:first-child { flex-basis: calc((100% - (var(--c) - 1) * 28px) / var(--c) - 1px); }
+@media (max-width: 1499px) {
+  #studio-workspace-content .release-path-gate + .release-path-gate::before, #studio-workspace-content .release-path-gate + .release-path-gate::after { display: block; }
+  #studio-workspace-content .release-path-gate[data-row-start-mid]::before, #studio-workspace-content .release-path-gate[data-row-start-mid]::after { display: none; }
+  #studio-workspace-content .environment-flow { gap: 8px 0; }
+  #studio-workspace-content .environment-flow > li > .environment-flow-arrow { display: inline; }
+  #studio-workspace-content .environment-flow > li:first-child > .environment-flow-arrow, #studio-workspace-content .environment-flow > li[data-row-start-mid] > .environment-flow-arrow { display: none; }
+  #studio-workspace-content .environment-flow > li[data-row-start-mid] { flex-basis: calc((100% - (var(--c) - 1) * 28px) / var(--c) - 1px); }
+}
+@media (min-width: 1500px) {
+  #studio-workspace-content .release-path, #studio-workspace-content .environment-flow { --c: var(--cols, 6); }
+  #studio-workspace-content .environment-flow > li[data-row-start] { flex-basis: calc((100% - (var(--c) - 1) * 28px) / var(--c) - 1px); }
+}

@@ -10,6 +10,7 @@
  *   save_metric_check  { serviceId, id?, name, provider, query, direction, warnPercent, failPercent, minChange?, enabled? }
  *                      provider prometheus | datadog | aws_cloudwatch, through the workspace's release-signal connection
  *   delete_metric_check { serviceId, id }
+ *   add_hosting_checks { serviceId }   (the V19 Hosting server-error and slow-response checks, no setup)
  *   save_status_page   { id?, slug, title, serviceIds, published }
  *   delete_status_page { id }
  *   run_check          { id }        runs one check now (at most every 30 s) and returns its result
@@ -24,7 +25,7 @@ import { resolveCockpitDeployActor } from "@/lib/hosting/cockpitDeployAuthority"
 import { deleteCheck, deleteService, deleteStatusPage, rollBackNow, runCheckNow, saveCheck, saveService, saveStatusPage, watchOverview } from "@/lib/watch/watchStore";
 import { probe } from "@/lib/watch/watchProbe";
 import { governedWatchRollback } from "@/lib/watch/watchRollback";
-import { deleteMetricCheck, saveMetricCheck } from "@/lib/watch/watchMetricsServer";
+import { addHostingChecks, deleteMetricCheck, saveMetricCheck } from "@/lib/watch/watchMetricsServer";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -68,6 +69,7 @@ export async function POST(req: NextRequest) {
       case "delete_service": return (await deleteService(ctx, str(body.id))) ? NextResponse.json({ ok: true }, { headers: noStore }) : fail("not_found", 404);
       case "save_check": return done(await saveCheck(ctx, str(body.serviceId), str(body.id) || null, body));
       case "delete_check": return (await deleteCheck(ctx, str(body.serviceId), str(body.id))) ? NextResponse.json({ ok: true }, { headers: noStore }) : fail("not_found", 404);
+      case "add_hosting_checks": return done(await addHostingChecks(ctx, str(body.serviceId)));
       case "save_metric_check": return done(await saveMetricCheck(ctx, str(body.serviceId), str(body.id) || null, body));
       case "delete_metric_check": return (await deleteMetricCheck(ctx, str(body.serviceId), str(body.id))) ? NextResponse.json({ ok: true }, { headers: noStore }) : fail("not_found", 404);
       case "save_status_page": return done(await saveStatusPage(ctx, str(body.id) || null, body));

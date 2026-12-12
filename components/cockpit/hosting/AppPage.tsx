@@ -38,7 +38,7 @@ import type { BuildStats } from "@/lib/hosting/hostingBuildCache";
 import { copySource, type MatrixCell, type VariableMatrix } from "@/lib/hosting/hostingVariableMatrix";
 import { CanaryPanel, GradualRolloutCard, type CanaryView, type GradualRollout } from "./CanaryPanel";
 import { WatchForApp } from "@/components/cockpit/watch/WatchForApp";
-import { AlertsPanel, LogDrainPanel, RoutingPanel, AppVariablesPanel, AutomationPanel, JobsTab, ObservabilityTab, OpsStrip, ScalingTab, type Ops, type OpsAction, type Range } from "./OpsTabs";
+import { AlertsPanel, LogDrainPanel, RoutingPanel, AppVariablesPanel, AutomationPanel, PreDeployPanel, JobsTab, ObservabilityTab, OpsStrip, ScalingTab, type Ops, type OpsAction, type Range } from "./OpsTabs";
 
 interface Rollout {
   id: string; kind: string; environmentId: string | null; slot: string; status: string; reason: string | null; commitSha: string; branch: string | null; buildMode: string; builtImageId: string | null; image: string;
@@ -338,7 +338,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
           }}
           onDeploy={(environmentId) => { const env = data.environments.find((e) => e.environmentId === environmentId); if (env) setDeploy({ environmentId, ref: env.current?.branch ?? "main", changeTicket: "", stabilityReason: "" }); }} extra={<AppVariablesPanel ops={ops} act={opsAction} busy={busy} environments={data.environments} shared={data.sharedVariables ?? []} />} />}
         {tab === "metrics" && <MetricsTab data={data} />}
-        {tab === "settings" && <Settings key={JSON.stringify(data.app)} focusField={focusField} onFocused={() => setFocusField(null)} onNotice={(text) => setMessage({ text, tone: "ok" })} data={data} servers={servers} busy={busy} save={settings} automation={<><RoutingPanel ops={ops} act={opsAction} busy={busy} /><AlertsPanel ops={ops} act={opsAction} busy={busy} /><LogDrainPanel ops={ops} act={opsAction} busy={busy} /><AutomationPanel ops={ops} act={opsAction} busy={busy} /></>} onDeleted={() => router.push("/control/hosting")} />}
+        {tab === "settings" && <Settings key={JSON.stringify(data.app)} focusField={focusField} onFocused={() => setFocusField(null)} onNotice={(text) => setMessage({ text, tone: "ok" })} data={data} servers={servers} busy={busy} save={settings} automation={<><PreDeployPanel ops={ops} act={opsAction} busy={busy} /><RoutingPanel ops={ops} act={opsAction} busy={busy} /><AlertsPanel ops={ops} act={opsAction} busy={busy} /><LogDrainPanel ops={ops} act={opsAction} busy={busy} /><AutomationPanel ops={ops} act={opsAction} busy={busy} /></>} onDeleted={() => router.push("/control/hosting")} />}
       </div>
 
       {deploy && (
@@ -858,10 +858,11 @@ function MetricsTab({ data }: { data: Detail }) {
 function Settings({ data, servers, busy, save, automation, onDeleted, onNotice, focusField, onFocused }: { data: Detail; servers: OverviewServer[]; busy: boolean; save: Save; automation?: ReactNode; onDeleted: () => void; onNotice: (text: string) => void; focusField?: string | null; onFocused?: () => void }) {
   const [form, setForm] = useState(data.app);
   const buildForm = useRef<HTMLFormElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   // Arriving from a failed deploy's fix: bring that field into view, focus it and mark it briefly.
   useEffect(() => {
     if (!focusField || !buildForm.current) return;
-    const label = buildForm.current.querySelector<HTMLElement>(`[data-fix~="${focusField}"]`) ?? buildForm.current;
+    const label = root.current?.querySelector<HTMLElement>(`[data-fix~="${focusField}"]`) ?? buildForm.current;
     label.scrollIntoView({ block: "center", behavior: "smooth" });
     label.querySelector<HTMLInputElement>("input, select")?.focus({ preventScroll: true });
     label.classList.add("hosting-field-flash");
@@ -875,7 +876,7 @@ function Settings({ data, servers, busy, save, automation, onDeleted, onNotice, 
   const unplaced = data.allEnvironments.filter((e) => !placed.has(e.id));
   if (!data.canEdit) return <p className="text-sm text-zinc-400">Only workspace owners and admins can change an app&apos;s settings.</p>;
   return (
-    <div className="space-y-4">
+    <div ref={root} className="space-y-4">
       <Section title="Build and run" note="Changes apply from the next deploy. The repository and short name stay fixed.">
         <form ref={buildForm} className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void save(appPayload(data.app, { ...form, ...autoBuildPayload({ rootDirectory: form.rootDirectory, installCommand: form.installCommand ?? "", buildCommand: form.buildCommand ?? "", startCommand: form.startCommand ?? "" }), port: Number(form.port) }), "Settings saved. They apply from the next deploy."); }}>
           <label className="hosting-field">Name<input className="hosting-input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>

@@ -11,6 +11,7 @@ import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEve
 import { AUTOMATION_USER, automationAccessOf, describeRouting, routingOf, validateRouting, type RoutingRules } from "@/lib/hosting/hostingRouting";
 import { memberAccessSecret, memberSignInOf, memberSignInVersionOf } from "@/lib/hosting/hostingMemberAccess";
 import { buildFiltersOf, describeBuildFilters, validateBuildFilters, type BuildFilters } from "@/lib/hosting/hostingBuildFilters";
+import { describePreDeploy, preDeployJson, preDeployOf, validatePreDeploy, type PreDeploy } from "@/lib/hosting/hostingPreDeploy";
 import { branchDomainOf, branchMatches, branchPreviewsOf, describeBranchPreviews, validateBranchPreviews, type BranchPreviews } from "@/lib/hosting/hostingBranchPreviews";
 
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -20,12 +21,12 @@ type Ctx = { organizationId: string; userId: string };
  * `automation`: when the automation token was made (never the token or its hash).
  * `memberSignIn`: sign in with V19 is on (since when), and whether V19 can sign hand-offs right now.
  */
-export interface RoutingView extends RoutingRules { passwordSet: boolean; automation: { createdAt: string } | null; memberSignIn: { changedAt: string; available: boolean } | null; branchPreviews: string[]; branchDomains: Array<{ branch: string; domain: string }>; buildFilters: BuildFilters }
+export interface RoutingView extends RoutingRules { passwordSet: boolean; automation: { createdAt: string } | null; memberSignIn: { changedAt: string; available: boolean } | null; branchPreviews: string[]; branchDomains: Array<{ branch: string; domain: string }>; buildFilters: BuildFilters; preDeploy: PreDeploy | null }
 
 export function routingView(app: { routing: unknown; previewPasswordHash: string | null }): RoutingView {
   const automation = automationAccessOf(app.routing);
   const member = memberSignInOf(app.routing);
-  return { ...routingOf(app.routing), passwordSet: Boolean(app.previewPasswordHash), automation: automation ? { createdAt: automation.createdAt } : null, memberSignIn: member ? { changedAt: member.changedAt, available: Boolean(memberAccessSecret()) } : null, branchPreviews: branchPreviewsOf(app.routing).branches, branchDomains: branchPreviewsOf(app.routing).domains, buildFilters: buildFiltersOf(app.routing) };
+  return { ...routingOf(app.routing), passwordSet: Boolean(app.previewPasswordHash), automation: automation ? { createdAt: automation.createdAt } : null, memberSignIn: member ? { changedAt: member.changedAt, available: Boolean(memberAccessSecret()) } : null, branchPreviews: branchPreviewsOf(app.routing).branches, branchDomains: branchPreviewsOf(app.routing).domains, buildFilters: buildFiltersOf(app.routing), preDeploy: preDeployOf(app.routing) };
 }
 
 /** The routing JSON's buildFilters entry, or nothing when no filter is set. */
@@ -44,7 +45,7 @@ function keepAutomation(routing: unknown): Record<string, unknown> {
   const a = automationAccessOf(routing);
   const base = routing && typeof routing === "object" && !Array.isArray(routing) ? (routing as Record<string, unknown>) : {};
   const member = base.memberSignIn && typeof base.memberSignIn === "object" ? { memberSignIn: base.memberSignIn } : {};
-  return { ...(a ? { automation: { hash: a.hash, createdAt: a.createdAt, createdBy: a.createdBy } } : {}), ...member, ...branchPreviewsJson(branchPreviewsOf(routing)), ...buildFiltersJson(buildFiltersOf(routing)) };
+  return { ...(a ? { automation: { hash: a.hash, createdAt: a.createdAt, createdBy: a.createdBy } } : {}), ...member, ...branchPreviewsJson(branchPreviewsOf(routing)), ...buildFiltersJson(buildFiltersOf(routing)), ...preDeployJson(preDeployOf(routing)) };
 }
 
 export type MemberSignInAction = "on" | "off" | "sign_out_everyone";
@@ -235,6 +236,31 @@ export async function setBuildFilters(ctx: Ctx, appId: string, raw: unknown): Pr
   await appendAuditEvent(prisma as unknown as AuditEventRepo, {
     organizationId: ctx.organizationId, kind: "hosting.build_filters_changed", subjectKind: "hosting_app", subjectId: app.id, actorUserId: ctx.userId,
     summary: `Build filters for ${app.name}: ${describeBuildFilters(checked.value)}`,
+    detailJson: { before, after: checked.value },
+  }).catch(() => undefined);
+  return { ok: true };
+}
+
+/**
+ * The pre-deploy command (database migrations and the like) that runs before each release takes traffic. An empty
+ * command switches it off. Kept beside the routing rules; applies from the next release.
+ */
+export async function setPreDeploy(ctx: Ctx, appId: string, raw: unknown): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!ID_RE.test(appId)) return { ok: false, error: "app_not_found" };
+  const checked = validatePreDeploy(raw);
+  if (!checked.ok) return checked;
+  const app = await prisma.hostingApp.findFirst({ where: { id: appId, organizationId: ctx.organizationId }, select: { id: true, name: true, routing: true, updatedAt: true } });
+  if (!app) return { ok: false, error: "app_not_found" };
+  const before = preDeployOf(app.routing);
+  const base = app.routing && typeof app.routing === "object" && !Array.isArray(app.routing) ? (app.routing as Record<string, unknown>) : {};
+  const { preDeploy: _old, ...rest } = base;
+  void _old;
+  const routing = { ...rest, ...preDeployJson(checked.value) };
+  const done = await prisma.hostingApp.updateMany({ where: { id: app.id, organizationId: ctx.organizationId, updatedAt: app.updatedAt }, data: { routing: routing as object } });
+  if (done.count !== 1) return { ok: false, error: "routing_changed" };
+  await appendAuditEvent(prisma as unknown as AuditEventRepo, {
+    organizationId: ctx.organizationId, kind: "hosting.pre_deploy_changed", subjectKind: "hosting_app", subjectId: app.id, actorUserId: ctx.userId,
+    summary: `Pre-deploy command for ${app.name}: ${describePreDeploy(checked.value)}`,
     detailJson: { before, after: checked.value },
   }).catch(() => undefined);
   return { ok: true };

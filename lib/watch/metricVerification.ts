@@ -9,23 +9,68 @@
  * lines counted per whole minute, with minutes the provider left out counted as 0 (the query ran and matched nothing).
  */
 
-export const METRIC_PROVIDERS = ["prometheus", "datadog", "aws_cloudwatch", "datadog_logs", "aws_cloudwatch_logs"] as const;
+export const METRIC_PROVIDERS = ["prometheus", "datadog", "aws_cloudwatch", "datadog_logs", "aws_cloudwatch_logs", "v19_hosting"] as const;
 export type MetricProvider = (typeof METRIC_PROVIDERS)[number];
-export const METRIC_PROVIDER_LABEL: Record<MetricProvider, string> = { prometheus: "Prometheus or Grafana", datadog: "Datadog", aws_cloudwatch: "Amazon CloudWatch", datadog_logs: "Datadog Logs (count)", aws_cloudwatch_logs: "CloudWatch Logs (count)" };
+export const METRIC_PROVIDER_LABEL: Record<MetricProvider, string> = { prometheus: "Prometheus or Grafana", datadog: "Datadog", aws_cloudwatch: "Amazon CloudWatch", datadog_logs: "Datadog Logs (count)", aws_cloudwatch_logs: "CloudWatch Logs (count)", v19_hosting: "V19 Hosting traffic" };
 /** Log checks count matching log lines a minute; they read through the same connection as the provider's metrics. */
 /** Log lines can take a minute or two to become searchable, so the newest minutes are never counted. */
 export const LOG_INGEST_LAG_MINUTES = 2;
 export const LOG_PROVIDERS = ["datadog_logs", "aws_cloudwatch_logs"] as const satisfies readonly MetricProvider[];
 export const isLogProvider = (p: string): boolean => (LOG_PROVIDERS as readonly string[]).includes(p);
-/** The release-signal connection a provider reads through. */
-export const METRIC_CONNECTION: Record<MetricProvider, "prometheus" | "datadog" | "aws_cloudwatch"> = { prometheus: "prometheus", datadog: "datadog", aws_cloudwatch: "aws_cloudwatch", datadog_logs: "datadog", aws_cloudwatch_logs: "aws_cloudwatch" };
+/** The release-signal connection a provider reads through; V19 Hosting traffic needs none, V19 serves it itself. */
+export const METRIC_CONNECTION: Record<MetricProvider, "prometheus" | "datadog" | "aws_cloudwatch" | null> = { prometheus: "prometheus", datadog: "datadog", aws_cloudwatch: "aws_cloudwatch", datadog_logs: "datadog", aws_cloudwatch_logs: "aws_cloudwatch", v19_hosting: null };
 export const METRIC_QUERY_HINT: Record<MetricProvider, string> = {
   prometheus: "A PromQL query that returns one series, e.g. sum(rate(http_requests_total{job=\"checkout\",code=~\"5..\"}[5m])) / sum(rate(http_requests_total{job=\"checkout\"}[5m]))",
   datadog: "A Datadog metric query that returns one series, e.g. avg:trace.http.request.duration{service:checkout}",
   aws_cloudwatch: "A CloudWatch Metrics Insights query that returns one series, e.g. SELECT AVG(TargetResponseTime) FROM \"AWS/ApplicationELB\" WHERE LoadBalancer = 'app/checkout/abc'",
   datadog_logs: "A Datadog log search; V19 counts matching logs a minute, e.g. service:checkout status:error",
   aws_cloudwatch_logs: "Log groups, then | and a Logs Insights filter; V19 counts matching lines a minute, e.g. /aws/lambda/checkout | filter @message like /ERROR/",
+  v19_hosting: "5xx_share (percent of requests answered with a 5xx) or p95_ms (slowest 5% of responses, in milliseconds)",
 };
+
+// ---------- V19 Hosting traffic: checks that need no setup ----------
+
+/** What a V19 Hosting check measures, from the traffic V19's own proxy records each minute. */
+export const HOSTING_QUERIES = ["5xx_share", "p95_ms"] as const;
+export type HostingQuery = (typeof HOSTING_QUERIES)[number];
+export const HOSTING_QUERY_LABEL: Record<HostingQuery, string> = { "5xx_share": "Share of requests answered with a 5xx, in percent", p95_ms: "Slowest 5% of responses, in milliseconds" };
+/** A minute with fewer requests than this says too little about a share or a p95, so it is left out (never counted as 0). */
+export const HOSTING_MIN_REQUESTS_PER_MINUTE = 5;
+
+/**
+ * The two checks a Watch service on a V19 Hosting app can add in one press. The smallest change keeps a quiet app from
+ * failing on noise: 0.1% → 0.4% of requests is 300% worse but under one percentage point, so it stays in line.
+ */
+export const HOSTING_CHECK_PRESETS: ReadonlyArray<{ name: string; provider: "v19_hosting"; query: HostingQuery; direction: "lower_is_better"; warnPercent: number; failPercent: number; minChange: number }> = [
+  { name: "Server errors (V19 Hosting)", provider: "v19_hosting", query: "5xx_share", direction: "lower_is_better", warnPercent: 50, failPercent: 100, minChange: 1 },
+  { name: "Slow responses (V19 Hosting)", provider: "v19_hosting", query: "p95_ms", direction: "lower_is_better", warnPercent: 25, failPercent: 50, minChange: 100 },
+];
+
+/** One minute of one hosting slot, as the server agent reports it. */
+export interface HostingMinuteSample { at: Date; requests: number; status5xx: number; p95Ms: number | null }
+
+/**
+ * Per-minute values for a V19 Hosting check, oldest first. Several slots of the same app in the same minute are added
+ * together (requests and 5xx); their p95 is the highest slot p95, so a slow slot is never averaged away. Minutes with
+ * fewer than HOSTING_MIN_REQUESTS_PER_MINUTE requests, or with no p95 reported, are left out: no traffic is not a value.
+ */
+export function hostingMinuteSeries(samples: readonly HostingMinuteSample[], query: HostingQuery): number[] {
+  const minutes = new Map<number, { requests: number; errors: number; p95: number | null }>();
+  for (const s of samples) {
+    if (!Number.isFinite(s.requests) || s.requests < 0) continue;
+    const key = Math.floor(s.at.getTime() / 60_000);
+    const m = minutes.get(key) ?? { requests: 0, errors: 0, p95: null };
+    m.requests += s.requests;
+    m.errors += Math.max(0, s.status5xx);
+    if (s.p95Ms !== null && Number.isFinite(s.p95Ms) && s.requests > 0) m.p95 = m.p95 === null ? s.p95Ms : Math.max(m.p95, s.p95Ms);
+    minutes.set(key, m);
+  }
+  return [...minutes.entries()].sort((a, b) => a[0] - b[0]).flatMap(([, m]) => {
+    if (m.requests < HOSTING_MIN_REQUESTS_PER_MINUTE) return [];
+    if (query === "5xx_share") return [(Math.min(m.errors, m.requests) / m.requests) * 100];
+    return m.p95 === null ? [] : [m.p95];
+  });
+}
 
 const LOG_GROUP = /^[A-Za-z0-9._/#-]{1,512}$/;
 /**
@@ -95,6 +140,7 @@ export function validateMetricCheck(raw: Record<string, unknown>): { ok: true; v
   if (!query || query.length > 1000 || CONTROL.test(query)) return { ok: false, error: "query_invalid" };
   if (provider === "aws_cloudwatch" && !/^select\s/i.test(query)) return { ok: false, error: "query_invalid" };
   if (provider === "aws_cloudwatch_logs" && !parseLogsInsightsCheck(query)) return { ok: false, error: "query_invalid" };
+  if (provider === "v19_hosting" && !(HOSTING_QUERIES as readonly string[]).includes(query)) return { ok: false, error: "query_invalid" };
   const direction = raw.direction ?? "lower_is_better";
   if (typeof direction !== "string" || !(METRIC_DIRECTIONS as readonly string[]).includes(direction)) return { ok: false, error: "direction_invalid" };
   const warnPercent = raw.warnPercent === undefined ? 20 : Number(raw.warnPercent);
@@ -154,6 +200,9 @@ export function formatMetric(v: number): string {
   return String(Number(v.toPrecision(4)));
 }
 
+/** The unit a V19 Hosting value is written in: "%" for the 5xx share, " ms" for p95. */
+const hostingUnit = (check: { query?: string }) => (check.query === "5xx_share" ? "%" : check.query === "p95_ms" ? " ms" : "");
+
 const before = (subject: MetricSubject) => (subject === "canary" ? "before the gradual rollout started" : "before this release went live");
 
 /**
@@ -161,7 +210,7 @@ const before = (subject: MetricSubject) => (subject === "canary" ? "before the g
  * A baseline of 0 has no percentage: then only a minimum change set on the check can make it failing; without one
  * it is at most degraded, so an automatic rollback never rests on a ratio that does not exist.
  */
-export function compareMetric(check: Pick<MetricCheckInput, "name" | "direction" | "warnPercent" | "failPercent" | "minChange"> & { provider?: string }, current: readonly number[], baseline: readonly number[], subject: MetricSubject = "release"): MetricComparison {
+export function compareMetric(check: Pick<MetricCheckInput, "name" | "direction" | "warnPercent" | "failPercent" | "minChange"> & { provider?: string; query?: string }, current: readonly number[], baseline: readonly number[], subject: MetricSubject = "release"): MetricComparison {
   const finite = (xs: readonly number[]) => xs.filter((x) => Number.isFinite(x));
   const c = finite(current), b = finite(baseline);
   if (c.length < MIN_POINTS || b.length < MIN_POINTS) {
@@ -170,7 +219,7 @@ export function compareMetric(check: Pick<MetricCheckInput, "name" | "direction"
   }
   const cur = mean(c), base = mean(b);
   const worse = check.direction === "lower_is_better" ? cur - base : base - cur;
-  const per = check.provider && isLogProvider(check.provider) ? " a minute" : "";
+  const per = check.provider && isLogProvider(check.provider) ? " a minute" : check.provider === "v19_hosting" ? hostingUnit(check) : "";
   const was = `${formatMetric(cur)}${per}, was ${formatMetric(base)}${per} ${before(subject)}`;
   if (worse <= 0 || worse <= check.minChange) return { verdict: "pass", current: cur, baseline: base, changePercent: base === 0 ? null : Math.round(((cur - base) / Math.abs(base)) * 1000) / 10, reason: `${check.name}: ${was}, in line.` };
   if (base === 0) {
@@ -189,6 +238,7 @@ export function unreadableMetric(name: string, code: string): MetricComparison {
   const reason = series
     ? `${name}: the query returned ${series[1]} series; make it return exactly one, for example with sum() or avg().`
     : code === "metric_provider_not_connected" ? `${name}: that provider isn't connected for this workspace; connect it in Integrations → Release signals.`
+    : code === "hosting_app_not_linked" ? `${name}: this Watch service isn't linked to a V19 Hosting app any more, so there is no traffic to compare.`
     : `${name}: V19 couldn't read the metric (${code}).`;
   return { verdict: "unknown", current: null, baseline: null, changePercent: null, reason };
 }
