@@ -9066,6 +9066,44 @@ model WatchPageSubscriber {
   @@index([organizationId])
 }
 
+/// A V19 Watch heartbeat check: a scheduled job calls its address when it finishes. Late when no good ping arrives
+/// within its schedule plus grace; failed when the job reports a failure. Only the token's SHA-256 is kept.
+model WatchHeartbeat {
+  id              String    @id @default(cuid())
+  organizationId  String
+  serviceId       String
+  name            String
+  tokenHash       String    @unique
+  everyMinutes    Int
+  graceMinutes    Int
+  enabled         Boolean   @default(true)
+  lastOkAt        DateTime?
+  lastFailAt      DateTime?
+  lastPingAt      DateTime?
+  /// waiting | up | late | failed, as last decided (so each stretch alerts once).
+  state           String    @default("waiting")
+  /// When the current late or failed stretch started.
+  downSince       DateTime?
+  createdByUserId String
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([organizationId])
+  @@index([serviceId])
+}
+
+/// One ping to a heartbeat (kept 30 days). ok | fail | start.
+model WatchHeartbeatPing {
+  id             String   @id @default(cuid())
+  organizationId String
+  heartbeatId    String
+  kind           String
+  at             DateTime @default(now())
+
+  @@index([heartbeatId, at])
+  @@index([at])
+}
+
 /// V19 Flags: a feature flag served by V19 (OpenFeature / OFREP). Every change to what a flag serves in an
 /// environment is a governed change (kind feature_flag): freezes, change windows, approvals, staged rollout.
 model V19Flag {
@@ -10008,4 +10046,18 @@ model TerraformPlanReview {
 
   @@unique([organizationId, repository, commit, root, workspace, environment], name: "planScope", map: "TerraformPlanReview_scope_key")
   @@index([organizationId, createdAt])
+}
+
+/// A named workspace identity that owns API keys (lib/iam/serviceAccounts.ts). Its User row has a
+/// reserved .invalid address, no password and no sign-in; its OrgMembership holds the role.
+model WorkspaceServiceAccount {
+  id             String    @id
+  organizationId String
+  name           String
+  userId         String    @unique
+  createdBy      String
+  createdAt      DateTime  @default(now())
+  disabledAt     DateTime?
+
+  @@index([organizationId, disabledAt])
 }

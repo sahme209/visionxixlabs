@@ -330,4 +330,58 @@ suite("V19 Watch on PostgreSQL", () => {
     expect(await db.watchPageIncident.count({ where: { pageId: page.id } })).toBe(0);
     expect(await db.watchPageSubscriber.count({ where: { pageId: page.id } })).toBe(0);
   }, 60_000);
+
+  it("heartbeats: a job pings, turns late once its time runs out, alerts once, recovers on the next good ping", async () => {
+    const db = binding.client!;
+    const hosting = await import("@/lib/hosting/hostingAlertsStore");
+    const hb = await import("../watchHeartbeatStore");
+    const sent: string[] = [];
+    hosting._setAlertDelivery(async (_to, message) => { sent.push(message.subject); return true; });
+    const ctx = { organizationId: org, userId: "user_owner" };
+    const svc = await store.saveService({ ...ctx, canDeploy: false }, null, { name: "Reports", environmentId: env, repositoryFullName: "acme/reports", rollbackMode: "off", windowMinutes: 30 });
+    if (!svc.ok) throw new Error("no service");
+
+    expect(await hb.saveHeartbeat(ctx, svc.id, null, { name: "", everyMinutes: 60, graceMinutes: 5 })).toEqual({ ok: false, error: "name_invalid" });
+    const made = await hb.saveHeartbeat(ctx, svc.id, null, { name: "Nightly export", everyMinutes: 60, graceMinutes: 5 });
+    if (!made.ok || !made.pingUrl) throw new Error("not saved");
+    const token = made.pingUrl.split("/").pop()!;
+    const row = await db.watchHeartbeat.findUniqueOrThrow({ where: { id: made.id } });
+    expect(JSON.stringify(row)).not.toContain(token);
+
+    const t = row.createdAt.getTime();
+    expect(await hb.recordPing("hb_" + "x".repeat(40), "ok", new Date(t + 1000))).toBe("unknown");
+    expect(await hb.recordPing(token, "ok", new Date(t + 60_000))).toBe("ok");
+    // A ping right after is answered but not stored.
+    expect(await hb.recordPing(token, "ok", new Date(t + 61_000))).toBe("ok");
+    expect(await db.watchHeartbeatPing.count({ where: { heartbeatId: made.id } })).toBe(1);
+    expect((await db.watchHeartbeat.findUniqueOrThrow({ where: { id: made.id } })).state).toBe("up");
+
+    // 66 minutes after the good ping it is late: one alert; a second sweep says nothing more.
+    expect((await hb.sweepHeartbeats(new Date(t + 60_000 + 66 * 60_000))).late).toBe(1);
+    expect((await hb.sweepHeartbeats(new Date(t + 60_000 + 70 * 60_000))).late).toBe(0);
+    expect(sent).toEqual(["Late: Reports in Production · Nightly export did not check in", "Late: Reports in Production · Nightly export did not check in"]);
+    sent.length = 0;
+    expect((await hb.readHeartbeats(org, new Date(t + 60_000 + 70 * 60_000)))!.find((h) => h.id === made.id)).toMatchObject({ state: "late" });
+
+    // A failure while late is the same stretch; the next good ping recovers it.
+    expect(await hb.recordPing(token, "fail", new Date(t + 80 * 60_000))).toBe("ok");
+    expect(sent).toEqual([]);
+    expect(await hb.recordPing(token, "ok", new Date(t + 81 * 60_000))).toBe("ok");
+    expect(sent[0]).toBe("Recovered: Reports in Production · Nightly export checked in again");
+    // A reported failure from a healthy heartbeat alerts at once.
+    sent.length = 0;
+    expect(await hb.recordPing(token, "fail", new Date(t + 82 * 60_000))).toBe("ok");
+    expect(sent[0]).toBe("Failed: Reports in Production · Nightly export reported a failure");
+
+    const kinds = (await db.auditEvent.findMany({ where: { organizationId: org, kind: { startsWith: "watch.heartbeat" } }, select: { kind: true } })).map((a) => a.kind).sort();
+    expect(kinds).toEqual(["watch.heartbeat_created", "watch.heartbeat_failed", "watch.heartbeat_late", "watch.heartbeat_recovered"]);
+
+    // A new address stops the old one; removing the service removes its heartbeats.
+    const rotated = await hb.rotateHeartbeat(ctx, made.id);
+    if (!rotated.ok) throw new Error("not rotated");
+    expect(await hb.recordPing(token, "ok", new Date(t + 90 * 60_000))).toBe("unknown");
+    expect(await store.deleteService(ctx, svc.id)).toBe(true);
+    expect(await db.watchHeartbeat.count({ where: { serviceId: svc.id } })).toBe(0);
+    hosting._setAlertDelivery(null);
+  }, 60_000);
 });

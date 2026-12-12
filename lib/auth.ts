@@ -1,3 +1,4 @@
+import { isServiceAccountEmail } from "@/lib/iam/serviceAccounts";
 import { NextAuthOptions } from "next-auth";
 import { checkSecondStep, type MfaCheck, type MfaDb } from "@/lib/auth/mfaSignIn";
 import { COMPANY_SIGN_IN_PROVIDER, companySignInRequired, companySignInRequiredUrl, type SsoEnforcementRepo } from "@/lib/identity/ssoEnforcement";
@@ -220,6 +221,8 @@ export const authOptions: NextAuthOptions = {
   pages: { signIn: "/auth/signin", error: "/auth/error" },
   callbacks: {
     async signIn({ user, account, profile }) {
+      // Service accounts own API keys only; they never sign in, whatever the provider says.
+      if (isServiceAccountEmail(user.email)) return false;
       // A workspace can require company sign-in for its verified domains. Checked before any
       // other provider handling so a password or personal OAuth account can't bypass the IdP.
       if (account?.provider && account.provider !== COMPANY_SIGN_IN_PROVIDER && user.email) {

@@ -25,7 +25,7 @@ import { StartDeploymentsHint } from "../../../desktop/src/views/SettingsView";
 import { openDeployForChange, openDeployForEnvironment } from "../../../desktop/src/lib/deploymentEvents";
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
-beforeEach(() => { m.changeRequests.mockResolvedValue({ ok: true, data: [] }); m.preview.mockResolvedValue({ ok: false, error: "preview_unavailable" }); m.gateway.mockResolvedValue({ ok: true, data: { requests: [] } }); m.calendar.mockResolvedValue({ ok: false, error: "deploy_calendar_unavailable" }); m.guard.mockResolvedValue({ ok: false, error: "guard_unavailable" }); m.decisions.mockResolvedValue({ ok: true, data: {} }); });
+beforeEach(() => { m.changeRequests.mockResolvedValue({ ok: true, data: [] }); m.preview.mockResolvedValue({ ok: false, error: "preview_unavailable" }); m.gateway.mockResolvedValue({ ok: true, data: { requests: [] } }); m.calendar.mockResolvedValue({ ok: false, error: "deploy_calendar_unavailable" }); m.guard.mockResolvedValue({ ok: false, error: "guard_unavailable" }); m.decisions.mockResolvedValue({ ok: false, error: "decisions_unavailable" }); });
 const C = "a".repeat(40);
 const env = (id: string, name: string, tier: string, over: Record<string, unknown> = {}) => ({ id, slug: id, name, tier, displayOrder: 1, hasApprovalPolicy: false, tags: [] as string[], ...over });
 const environments = [env("stage", "Staging", "stage"), env("prod", "Production", "prod")];

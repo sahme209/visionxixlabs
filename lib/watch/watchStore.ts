@@ -13,6 +13,7 @@ import {
   type ReleaseHealth, type RollbackMode, type Traffic, type TriggerOutcome, type WatchSignal,
 } from "./watchKernel";
 import type { Prober } from "./watchProbe";
+import { deleteServiceHeartbeats } from "./watchHeartbeatStore";
 import { closeOrphanOutages, outageOverview, trackOutage } from "./watchOutageStore";
 import { certDaysLeft, judgeRules, needsBody, rulesSummary, validateCheckRules, NO_RULES } from "./watchCheckRules";
 import { openHeaders, readRules, recordCert, rulesOf, saveRules, type StoredRules } from "./watchCheckRulesStore";
@@ -354,6 +355,7 @@ export async function deleteService(ctx: Ctx, id: string): Promise<boolean> {
     await prisma.watchMetricCheck.deleteMany({ where: { serviceId: id, organizationId: ctx.organizationId } });
     await prisma.watchMetricResult.deleteMany({ where: { serviceId: id, organizationId: ctx.organizationId } });
   } catch { /* best-effort: orphaned metric rows never run (no service) and are pruned after 90 days */ }
+  await deleteServiceHeartbeats(ctx.organizationId, id);
   const pages = await prisma.watchStatusPage.findMany({ where: { organizationId: ctx.organizationId, serviceIds: { has: id } } });
   for (const p of pages) await prisma.watchStatusPage.update({ where: { id: p.id }, data: { serviceIds: p.serviceIds.filter((x) => x !== id) } });
   await audit(ctx.organizationId, ctx.userId, "watch.service_deleted", "watch_service", id, `Stopped V19 Watch for ${s.name} and removed its check results`);
