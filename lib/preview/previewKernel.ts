@@ -222,7 +222,15 @@ export interface PreviewVisitInput {
   pages: PreviewPage[];
   refused: PreviewRefused[];
   probe: PreviewProbe | null;
+  size: PreviewSize;
 }
+
+/**
+ * The window size of a look. A phone-size look opens the same governed window at a phone's width
+ * (PREVIEW_PHONE_SIZE); it is the same page at a narrow window, not a real phone or a phone browser.
+ */
+export type PreviewSize = "desktop" | "phone";
+export const PREVIEW_PHONE_SIZE = { width: 390, height: 844 } as const;
 
 export type PreviewVisitError = "visit_invalid" | "subject_invalid" | "host_invalid" | "actor_invalid" | "times_invalid" | "pages_invalid" | "no_page_loaded" | "probe_invalid";
 
@@ -324,6 +332,8 @@ export function validatePreviewVisit(raw: unknown, now: Date = new Date()): { ok
       host, actor: body.actor, approvalId, pullRequest, gatewayRequestId, agentRunId: id(body.agentRunId), startedAt, endedAt,
       seenCommitSha: typeof body.seenCommitSha === "string" && SHA_RE.test(body.seenCommitSha) ? body.seenCommitSha.toLowerCase() : null,
       pages, refused, probe,
+      // The window size the look was taken at: "phone" only when the desktop says so; anything else is the normal window.
+      size: body.size === "phone" ? "phone" : "desktop",
     },
   };
 }
@@ -412,6 +422,8 @@ export interface PreviewVisitView {
   screenshots: PreviewScreenshotView[];
   /** What the person said they checked during the look, in their own words; null when they said nothing. */
   note?: string | null;
+  /** The window size the look was taken at: "phone" for a phone-size window, "desktop" (or absent) for the normal one. */
+  size?: PreviewSize;
 }
 
 // ---------- a note on a look: what the person checked ----------
@@ -460,7 +472,7 @@ export function lookNoteLine(visit: Pick<PreviewVisitView, "byName" | "byYou" | 
 }
 
 /** One line: "Dana looked at staging.acme.com for 2 minutes, 3 pages, serving this commit." */
-export function visitSentence(visit: Pick<PreviewVisitView, "actor" | "byName" | "byYou" | "host" | "seconds" | "pages" | "match" | "buildChanged" | "probe">, options: { earlierCommit?: string | null } = {}): string {
+export function visitSentence(visit: Pick<PreviewVisitView, "actor" | "byName" | "byYou" | "host" | "seconds" | "pages" | "match" | "buildChanged" | "probe" | "size">, options: { earlierCommit?: string | null } = {}): string {
   const who = visit.actor === "agent" ? `The Agent (for ${visit.byYou ? "you" : visit.byName})` : visit.byYou ? "You" : visit.byName;
   const verb = visit.actor === "agent" ? "checked" : "looked at";
   const pages = new Set(visit.pages.map((page) => page.path)).size;
@@ -468,7 +480,7 @@ export function visitSentence(visit: Pick<PreviewVisitView, "actor" | "byName" |
   const build = options.earlierCommit ? `at the earlier commit ${options.earlierCommit.slice(0, 7)}`
     : visit.buildChanged ? "the build changed during the visit" : visit.match === "same" ? "serving this commit" : visit.match === "different" ? "serving a different commit" : "build not known to V19";
   const answered = visit.actor === "agent" && visit.probe ? `, answered ${visit.probe.status || "nothing"}` : "";
-  return `${who} ${verb} ${visit.host} for ${durationWords(visit.seconds)}, ${pages} page${pages === 1 ? "" : "s"}${answered}, ${build}.`;
+  return `${who} ${verb} ${visit.host}${visit.size === "phone" ? " at phone size" : ""} for ${durationWords(visit.seconds)}, ${pages} page${pages === 1 ? "" : "s"}${answered}, ${build}.`;
 }
 
 // ---------- one line for all the looks on a subject ----------

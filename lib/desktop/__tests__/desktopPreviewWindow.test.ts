@@ -18,7 +18,7 @@ import type { PreviewTarget, PreviewVisitView } from "../../preview/previewKerne
 
 const SHA = "a".repeat(40);
 const target = (over: Partial<PreviewTarget> = {}): PreviewTarget => ({ host: "staging.acme.com", url: "https://staging.acme.com/", label: "Web · Staging", source: "hosting", environmentId: "e1", environmentName: "Staging", repositoryFullName: "acme/web", pullRequestNumber: null, liveCommitSha: SHA, liveSince: null, ...over });
-const blank: PreviewSession = { sessionId: "pv_1", host: "staging.acme.com", label: "Web", actor: "person", approvalId: "apr1", pullRequest: null, gatewayRequestId: null, agentRunId: null, seenCommitSha: SHA, startedAt: "2026-12-06T12:00:00.000Z", pages: [], refused: [], loaded: false, probe: null, keepPictures: false, pictures: 0 };
+const blank: PreviewSession = { sessionId: "pv_1", host: "staging.acme.com", label: "Web", actor: "person", approvalId: "apr1", pullRequest: null, gatewayRequestId: null, agentRunId: null, seenCommitSha: SHA, startedAt: "2026-12-06T12:00:00.000Z", pages: [], refused: [], loaded: false, probe: null, keepPictures: false, pictures: 0, size: "desktop" };
 const event = (kind: string, over: Record<string, unknown> = {}) => ({ sessionId: "pv_1", kind, host: "staging.acme.com", path: "/", reason: "", title: "", ...over }) as never;
 // The real @tauri-apps/api/event runs against a fake native bridge, as in releaseIntakeNavigation.test.ts.
 const native = (on: boolean) => {
