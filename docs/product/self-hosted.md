@@ -56,6 +56,26 @@ That is only safe when the migrations add and never remove. V19 checks it instea
   triggers) come back with the data.
 - With a managed database keep its point-in-time recovery on too; these dumps are the portable copy.
 
+### Encrypted off-site copies
+
+`offsite.sh` (in the `rclone/rclone` image) copies each backup to any S3-compatible bucket (AWS S3, MinIO,
+Ceph, Wasabi, Backblaze B2, Cloudflare R2). Off by default.
+
+- Encrypted before it leaves the machine (rclone crypt, XSalsa20-Poly1305; file names encrypted too) with
+  `V19_OFFSITE_PASSPHRASE`. The bucket never holds a readable byte or name. Lose the passphrase and nobody,
+  V19 included, can read the copies.
+- A copy counts only after it is read back through the decryption and its SHA-256 matches the backup's
+  manifest; then `v19-<stamp>.offsite.json` is written next to it. Copies older than
+  `V19_OFFSITE_KEEP_DAYS` (default 35) are removed after a successful copy.
+- `offsite.sh list` lists what is held; `offsite.sh fetch <name>` brings one back, refusing a copy that
+  doesn't match its manifest, and `restore.sh` restores it as usual.
+- Chart: `backup.offsite.enabled` with `existingSecret` (passphrase and, unless the pod has its own cloud
+  role, the bucket keys) and `bucket`; the nightly job backs up first, then copies, and fails unless the copy
+  read back. `V19BackupStale` reads the job's last success from kube-state-metrics, so with off-site on it
+  also fires when no copy reached the bucket. Compose: `docker compose --profile offsite up -d` (every 15
+  minutes it copies the newest backup not yet off-site). `/api/self-hosted/metrics` reports
+  `v19_backup_offsite_last_success_timestamp_seconds` where the server can see the backup folder (Compose).
+
 ## Air-gapped
 
 - `deploy/self-hosted/airgap/bundle.sh <image>` (connected side): saves every image (a digest-pinned image
@@ -134,10 +154,12 @@ octopus.com/docs/administration/upgrading and the self-hosted high-availability 
   route out, and the chart on a kind cluster: install with the bundled TLS PostgreSQL, a Helm upgrade with
   a load generator calling the service every 0.2 s (must see zero failures), the scheduled backup and a
   restore inside the cluster, the egress lock and the NetworkPolicy.
+- CI copies a backup off-site to a local S3 server (rclone serve s3), checks the bucket holds no readable name or dump, checks a wrong
+  passphrase brings nothing back, deletes the local copy, fetches it and restores it.
 - Not yet: a real customer installation, a managed database (RDS/Cloud SQL/Azure) with its CA through
   `NODE_EXTRA_CA_CERTS` and `V19_DATABASE_CA_FILE`, an upgrade between two real V19 versions with a schema
   change on a large database, multi-node clusters, a real OpenShift cluster (the chart's OpenShift settings are only rendered in CI),
-  the metrics scraped by a real Prometheus. Database high
+  the metrics scraped by a real Prometheus, off-site copies to a real cloud bucket (only a local S3 server in CI). Database high
   availability is the customer's PostgreSQL (managed service or an operator); the chart does not make one.
 
 ## Keep in sync
