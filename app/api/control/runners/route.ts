@@ -8,6 +8,7 @@
  *   set_agent_runs { serverId, enabled }            owners and admins: let the V19 Agent run commands on this server
  *   cancel_agent_run { runId }                      roles that may apply changes
  *   cancel_deploy { jobId }                         roles that may apply changes: stop a governed deploy on a V19 Runner
+ *   decide_deploy { jobId, decision }               roles that may apply changes: answer a paused deploy (retry | skip | stop)
  *   deploy_log { jobId }                            any member: the end of one runner deploy's log (masked)
  */
 import { NextResponse, type NextRequest } from "next/server";
@@ -24,7 +25,7 @@ import { cancelCiJob, rerunCiJob } from "@/lib/ci/ciJobs";
 import { readFlakyReport } from "@/lib/ci/flakyReportServer";
 import { cancelSandboxRun, listSandboxRuns } from "@/lib/agentSandbox/sandboxStore";
 import { isSandboxRunId } from "@/lib/agentSandbox/sandboxKernel";
-import { cancelRunnerDeploy, listRunnerDeploys, readRunnerDeployLog } from "@/lib/runnerDeploy/runnerDeployStore";
+import { cancelRunnerDeploy, decideRunnerDeploy, listRunnerDeploys, readRunnerDeployLog } from "@/lib/runnerDeploy/runnerDeployStore";
 import { isRunnerDeployJobId } from "@/lib/runnerDeploy/runnerDeployKernel";
 
 export const dynamic = "force-dynamic";
@@ -109,6 +110,14 @@ export async function POST(req: NextRequest) {
       const result = await cancelRunnerDeploy(ctx.organizationId, body.jobId, ctx.userId);
       if (!result.ok) return fail(result.error, result.error === "job_not_found" ? 404 : 409);
       return NextResponse.json({ ok: true }, { headers: noStore });
+    }
+    if (body?.action === "decide_deploy") {
+      if (!ctx.canApply) return fail("forbidden_role", 403);
+      const decision = body.decision === "retry" || body.decision === "skip" || body.decision === "stop" ? body.decision : null;
+      if (typeof body.jobId !== "string" || !isRunnerDeployJobId(body.jobId) || !decision) return fail("invalid_payload", 400);
+      const result = await decideRunnerDeploy(ctx.organizationId, body.jobId, decision, ctx.userId);
+      if (!result.ok) return NextResponse.json({ ok: false, error: result.error, message: result.message }, { status: result.error === "job_not_found" ? 404 : 409, headers: noStore });
+      return NextResponse.json({ ok: true, data: { sentence: result.sentence } }, { headers: noStore });
     }
     if (body?.action === "deploy_log") {
       if (!isRunnerDeployJobId(body.jobId)) return fail("invalid_payload", 400);
