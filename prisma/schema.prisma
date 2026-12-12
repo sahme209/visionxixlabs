@@ -9316,11 +9316,14 @@ model DeploySlot {
   cancelledAt        DateTime?
   cancelledByUserId  String?
   cancelledByLabel   String?
+  /// Shared by every slot of one repeating booking (a release train); null for a single slot.
+  seriesId           String?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
   @@index([organizationId, startsAt])
   @@index([organizationId, environmentId, startsAt])
+  @@index([organizationId, seriesId])
 }
 
 /// One person's calendar subscription link (an iCalendar feed of the workspace's deploy calendar).

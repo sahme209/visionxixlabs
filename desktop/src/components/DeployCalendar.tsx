@@ -14,6 +14,7 @@ import {
   type CalendarEnvironment, type CalendarSlot,
 } from "../../../lib/deployCalendar/calendarKernel";
 import { calendarNow, type NowItem } from "../../../lib/deployCalendar/calendarNow";
+import { REPEAT_EVERY, REPEAT_LABEL, SERIES_MAX, SERIES_MIN, seriesOccurrences, seriesSummary, slotActions, type RepeatEvery } from "../../../lib/deployCalendar/slotSeries";
 import { POLICY_WORDS, deployVia, slotFirstWarning, slotsAsBooked, slotWhen, unplannedLine, type DeployCalendarData } from "../../../lib/deployCalendar/calendarPresentation";
 import { desktopClient } from "../lib/desktopClient";
 import { CALENDAR_BOOK_EVENT, takePendingCalendarBooking } from "../lib/deploymentEvents";
@@ -46,7 +47,7 @@ export function DeployCalendar({ footer, changeRequests = [], onDeploy }: {
   const [notice, setNotice] = useState<string | null>(null);
   // Open booking form; `replacing` is a slot of yours being moved to a new time, `preset` an open window picked on the picture,
   // `environmentId` the environment Deploy sent here ("Book a slot" on an environment that needs one).
-  const [booking, setBookingState] = useState<{ replacing?: CalendarSlot; preset?: { environmentId: string; startsAt: Date; key: number }; environmentId?: string } | null>(null);
+  const [booking, setBookingState] = useState<{ replacing?: CalendarSlot; keepTime?: boolean; preset?: { environmentId: string; startsAt: Date; key: number }; environmentId?: string } | null>(null);
   // Deploy may have asked before this mounted (Deployments switches tabs first): take it once, then listen.
   const [askedFor, setAskedFor] = useState<string | null>(() => takePendingCalendarBooking());
   useEffect(() => {
@@ -86,12 +87,25 @@ export function DeployCalendar({ footer, changeRequests = [], onDeploy }: {
   const past = record ? record.slots.filter((x) => Date.parse(x.slot.startsAt) <= now.getTime() && Date.parse(x.slot.startsAt) >= now.getTime() - 7 * DAY && x.outcome !== "upcoming").reverse() : [];
   const unplanned = record ? record.unplanned.filter((d) => Date.parse(d.startedAt ?? d.at) >= now.getTime() - 7 * DAY) : [];
 
-  const cancel = async (slotId: string, title: string) => {
-    setNotice(null);
-    const r = await desktopClient.cancelDeploySlot(slotId);
-    setNotice(r.ok ? `Cancelled ${title}. It stays on the record as cancelled.` : CALENDAR_ERRORS[r.error] ?? humanError(r.error, "That didn't go through. Try again."));
-    await load(); setRefreshKey((k) => k + 1);
-  };
+  const failed = (error: string) => CALENDAR_ERRORS[error] ?? humanError(error, "That didn't go through. Try again.");
+  const after = async (message: string) => { setNotice(message); await load(); setRefreshKey((k) => k + 1); };
+  // The row a slower action is running on, so its buttons say so and can't be pressed twice.
+  const [working, setWorking] = useState<string | null>(null);
+  const [handing, setHanding] = useState<{ slotId: string; toUserId: string } | null>(null);
+  const run = async (slotId: string, action: () => Promise<string>) => { setNotice(null); setWorking(slotId); try { await after(await action()); } finally { setWorking(null); } };
+  const cancel = (slotId: string, title: string, series = false) => run(slotId, async () => {
+    const r = await desktopClient.cancelDeploySlot(slotId, series);
+    return r.ok ? (series ? `Cancelled ${r.data.count} ${r.data.count === 1 ? "slot" : "slots"} of ${title}. They stay on the record as cancelled.` : `Cancelled ${title}. It stays on the record as cancelled.`) : failed(r.error);
+  });
+  const free = (slotId: string, title: string) => run(slotId, async () => {
+    const r = await desktopClient.freeDeploySlot(slotId);
+    return r.ok ? `Ended ${title} now${r.data.freedMinutes > 0 ? `, ${r.data.freedMinutes} min given back` : ""}.` : failed(r.error);
+  });
+  const handOver = (slotId: string, title: string, toUserId: string) => run(slotId, async () => {
+    const r = await desktopClient.handOverDeploySlot(slotId, toUserId);
+    if (r.ok) setHanding(null);
+    return r.ok ? `${title} is now ${r.data.slot.bookedBy}'s slot.` : failed(r.error);
+  });
 
   return (
     <section className="deploy-lanes deploy-calendar" aria-labelledby="deploy-calendar-title">
@@ -108,7 +122,7 @@ export function DeployCalendar({ footer, changeRequests = [], onDeploy }: {
       {state.kind === "loading" && <p className="dl-empty">Reading the calendar…</p>}
       {state.kind === "error" && <Notice onRetry={() => void load()}>{CALENDAR_ERRORS[state.error] ?? humanError(state.error, CALENDAR_ERRORS.deploy_calendar_unavailable)}</Notice>}
       {data && data.environments.length === 0 && <p className="dl-empty">No environments yet. Add them under Settings → Environments; each one gets its own row on the calendar.</p>}
-      {data && booking && data.environments.length > 0 && <BookSlot key={booking.replacing?.id ?? booking.preset?.key ?? booking.environmentId ?? "new"} data={data} now={now} replacing={booking.replacing} preset={booking.preset} environmentId={booking.environmentId} onBooked={async (message) => { setNotice(message); setBooking(false); await load(); setRefreshKey((k) => k + 1); }} />}
+      {data && booking && data.environments.length > 0 && <BookSlot key={`${booking.replacing?.id ?? booking.preset?.key ?? booking.environmentId ?? "new"}${booking.keepTime ? ":change" : ""}`} data={data} now={now} replacing={booking.replacing} keepTime={booking.keepTime} preset={booking.preset} environmentId={booking.environmentId} onBooked={async (message) => { setNotice(message); setBooking(false); await load(); setRefreshKey((k) => k + 1); }} />}
 
       {data && data.environments.length > 0 && <OpenWaterPanel booked={changeRequests} slots={bars} daysBack={1} days={14} refreshKey={refreshKey} onBook={(environmentId, startsAt) => { setBookingState({ preset: { environmentId, startsAt, key: Date.now() } }); setNotice(null); }} />}
 
@@ -120,20 +134,34 @@ export function DeployCalendar({ footer, changeRequests = [], onDeploy }: {
               const sentences = checkSentences(u.check, u.envName, new Date(u.slot.startsAt));
               const mine = Boolean(u.slot.bookedByUserId) && u.slot.bookedByUserId === data.meId;
               const live = Date.parse(u.slot.startsAt) <= now.getTime();
+              const can = slotActions(u.slot, { userId: data.meId, canManage: data.canManage }, now);
+              const busy = working === u.slot.id;
+              const members = (data.members ?? []).filter((m) => m.id !== u.slot.bookedByUserId);
               return (
                 <li key={u.slot.id} className="dl-row dc-slot">
                   <div className="dl-row-head">
                     <div className="dl-row-main">
-                      <p className="dl-env">{u.slot.title}<span className="dl-tier">{u.envName}</span>{live && <Dot tone="running" label="Slot open now" />}{u.check.verdict === "refuse" && <Dot tone="failed" label="Gate would refuse" />}{u.check.verdict === "warn" && <Dot tone="attention" label="Needs a look" />}</p>
+                      <p className="dl-env">{u.slot.title}<span className="dl-tier">{u.envName}</span>{u.slot.seriesId && <span className="dl-tier">Repeats</span>}{live && <Dot tone="running" label="Slot open now" />}{u.check.verdict === "refuse" && <Dot tone="failed" label="Gate would refuse" />}{u.check.verdict === "warn" && <Dot tone="attention" label="Needs a look" />}</p>
                       <p className="dl-sentence">{slotWhen(u.slot)} · {u.slot.bookedBy}{u.slot.repositoryFullName ? ` · ${u.slot.repositoryFullName}${u.slot.ref ? ` (${u.slot.ref})` : ""}` : ""}</p>
                       {u.check.verdict !== "clear" && sentences.map((s) => <p key={s} className="dl-muted">{s}</p>)}
                       {u.slot.note && <p className="dl-muted">{u.slot.note}</p>}
                     </div>
-                    {(mine || data.canManage) && <div className="dc-actions">
-                      {mine && u.check.verdict !== "clear" && <button type="button" className="btn-secondary" onClick={() => setBookingState({ replacing: u.slot })}>Find a new time</button>}
-                      <button type="button" className="btn-secondary" onClick={() => void cancel(u.slot.id, u.slot.title)}>{mine ? "Cancel my slot" : "Cancel slot"}</button>
+                    {can.change && <div className="dc-actions">
+                      {mine && !live && u.check.verdict !== "clear" && <button type="button" className="btn-secondary" disabled={busy} onClick={() => setBookingState({ replacing: u.slot })}>Find a new time</button>}
+                      <button type="button" className="btn-secondary" disabled={busy} onClick={() => { setNotice(null); setBookingState({ replacing: u.slot, keepTime: true }); }}>Change</button>
+                      {can.handOver && members.length > 0 && <button type="button" className="btn-secondary" disabled={busy} aria-expanded={handing?.slotId === u.slot.id} onClick={() => setHanding((h) => (h?.slotId === u.slot.id ? null : { slotId: u.slot.id, toUserId: members[0].id }))}>Hand over</button>}
+                      {can.free && <button type="button" className="btn-secondary" disabled={busy} onClick={() => void free(u.slot.id, u.slot.title)}>{busy ? "Ending…" : "Done, end it now"}</button>}
+                      {can.cancel && <button type="button" className="btn-secondary" disabled={busy} onClick={() => void cancel(u.slot.id, u.slot.title)}>{busy ? "Cancelling…" : mine ? "Cancel my slot" : "Cancel slot"}</button>}
+                      {can.cancelSeries && <button type="button" className="btn-secondary" disabled={busy} onClick={() => void cancel(u.slot.id, u.slot.title, true)}>Cancel this and the later ones</button>}
                     </div>}
                   </div>
+                  {handing?.slotId === u.slot.id && members.length > 0 && (
+                    <div className="dc-handover">
+                      <label>Who will deploy in this slot<select value={handing.toUserId} onChange={(e) => setHanding({ slotId: u.slot.id, toUserId: e.target.value })}>{members.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</select></label>
+                      <button type="button" className="btn-primary" disabled={busy} onClick={() => void handOver(u.slot.id, u.slot.title, handing.toUserId)}>{busy ? "Handing over…" : "Hand over the slot"}</button>
+                      <p className="dl-muted">The slot becomes theirs{data.environments.find((e) => e.id === u.slot.environmentId)?.slotRequired ? ": their deploy goes through in it, not yours" : ""}. It is recorded who handed it over.</p>
+                    </div>
+                  )}
                 </li>
               );
             })}
@@ -188,7 +216,7 @@ function RightNow({ items, onDeploy, onMove }: { items: NowItem[]; onDeploy?: (e
   );
 }
 
-function BookSlot({ data, now, replacing, preset, environmentId: askedEnvironmentId, onBooked }: { data: DeployCalendarData; now: Date; replacing?: CalendarSlot; preset?: { environmentId: string; startsAt: Date }; environmentId?: string; onBooked: (message: string) => Promise<void> }) {
+function BookSlot({ data, now, replacing, keepTime, preset, environmentId: askedEnvironmentId, onBooked }: { data: DeployCalendarData; now: Date; replacing?: CalendarSlot; keepTime?: boolean; preset?: { environmentId: string; startsAt: Date }; environmentId?: string; onBooked: (message: string) => Promise<void> }) {
   const readAt = new Date(data.readAt);
   const start0 = nextQuarter(readAt);
   const form = useRef<HTMLFormElement>(null);
@@ -203,6 +231,7 @@ function BookSlot({ data, now, replacing, preset, environmentId: askedEnvironmen
   // Start on the first clear time, so the form opens ready to book; fall back to the next quarter hour.
   const [first] = useState(() => {
     if (preset) return preset.startsAt;
+    if (replacing && keepTime) return new Date(replacing.startsAt);
     const e = data.environments.find((x) => x.id === environmentId);
     const o = e ? suggestOpenings({ environment: e, minutes: replacingMinutes ?? 60, from: now, slots: data.slots.filter((x) => x.id !== replacing?.id), policy: data.policy, limit: 1 })[0] : undefined;
     return o ? new Date(o.startsAt) : start0;
@@ -216,11 +245,25 @@ function BookSlot({ data, now, replacing, preset, environmentId: askedEnvironmen
   const lengths = replacingMinutes && !(LENGTHS as readonly number[]).includes(replacingMinutes) ? [...LENGTHS, replacingMinutes].sort((a, b) => a - b) : [...LENGTHS];
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [every, setEvery] = useState<RepeatEvery | "">("");
+  const [times, setTimes] = useState(4);
+  // A slot already open keeps its start: only what it's for and when it ends can change.
+  const started = Boolean(replacing) && Date.parse(replacing!.startsAt) <= now.getTime();
   const env: CalendarEnvironment | undefined = data.environments.find((e) => e.id === environmentId);
   const startsAt = new Date(`${date}T${time}`);
   const endsAt = new Date(startsAt.getTime() + minutes * 60_000);
   const valid = Number.isFinite(startsAt.getTime());
-  const check = env && valid ? checkSlot({ environment: env, startsAt, endsAt, slots: data.slots, policy: data.policy, exceptId: replacing?.id }) : null;
+  const check = env && valid ? checkSlot({ environment: env, startsAt: started && now.getTime() > startsAt.getTime() ? now : startsAt, endsAt, slots: data.slots, policy: data.policy, exceptId: replacing?.id }) : null;
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  const count = Math.min(SERIES_MAX, Math.max(SERIES_MIN, Math.round(times) || SERIES_MIN));
+  // What the repeat would book, checked one by one the way the server will.
+  const train = !replacing && every && env && valid ? (() => {
+    const { occurrences, beyond } = seriesOccurrences({ startsAt, endsAt, repeat: { every, count, timeZone }, now });
+    const rest = occurrences.slice(1);
+    const skipped = rest.filter((o) => checkSlot({ environment: env, startsAt: o.startsAt, endsAt: o.endsAt, slots: data.slots, policy: data.policy }).verdict === "refuse").length;
+    const last = occurrences[occurrences.length - 1];
+    return { booked: occurrences.length - skipped, skipped, beyond, last: last.startsAt.toISOString() };
+  })() : null;
   // The next clear times for this environment and length, found with the same check: pick one instead of guessing.
   const nowMinute = Math.floor(now.getTime() / 60_000);
   const replacingId = replacing?.id;
@@ -228,36 +271,46 @@ function BookSlot({ data, now, replacing, preset, environmentId: askedEnvironmen
   const openings = env ? suggestOpenings({ environment: env, minutes, from: new Date(nowMinute * 60_000), slots: allSlots.filter((s) => s.id !== replacingId), policy }) : [];
   const pick = (iso: string) => { const d = new Date(iso); setDate(localDate(d)); setTime(`${pad(d.getHours())}:${pad(d.getMinutes())}`); };
   const sentences = check && env ? checkSentences(check, env.name, startsAt) : [];
-  const inPast = valid && startsAt.getTime() < Date.parse(data.readAt) - 60_000;
+  const inPast = valid && (started ? endsAt.getTime() <= now.getTime() : startsAt.getTime() < Date.parse(data.readAt) - 60_000);
   // One click to the first time the gate would let it through: the next opening, or the end of the freeze.
   const moveTo = check?.fit.kind === "closed_at_start" ? check.fit.nextOpen : check?.fit.kind === "frozen_at_start" ? check.fit.endsAt : null;
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!env || !check || check.verdict === "refuse" || inPast) return;
     setBusy(true); setError(null);
-    const r = await desktopClient.bookDeploySlot({ environmentId, title, startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString(), ...(repo.trim() ? { repositoryFullName: repo.trim() } : {}), ...(note.trim() ? { note: note.trim() } : {}) });
+    if (replacing) {
+      // The slot itself changes: it keeps its place on the record and any link to it, and the server checks the new time like a booking.
+      const c = await desktopClient.changeDeploySlot({ slotId: replacing.id, title, repositoryFullName: repo.trim() || null, note: note.trim() || null, ...(started ? {} : { startsAt: startsAt.toISOString() }), endsAt: endsAt.toISOString() });
+      setBusy(false);
+      if (!c.ok) { setError(CALENDAR_ERRORS[c.error] ?? humanError(c.error, "The slot wasn't changed. Try again.")); return; }
+      const moved = c.data.changed.includes("start") || c.data.changed.includes("end");
+      await onBooked(`${moved ? `${c.data.slot.title} on ${env.name} is now ${slotWhen(c.data.slot)}` : `Changed ${c.data.slot.title} on ${env.name}`}.${c.data.verdict === "warn" ? " It needs a look: see the note under it." : ""}`);
+      return;
+    }
+    const r = await desktopClient.bookDeploySlot({ environmentId, title, startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString(), ...(repo.trim() ? { repositoryFullName: repo.trim() } : {}), ...(note.trim() ? { note: note.trim() } : {}), ...(every ? { repeat: { every, count, timeZone } } : {}) });
     setBusy(false);
     if (!r.ok) { setError(CALENDAR_ERRORS[r.error] ?? humanError(r.error, "The slot wasn't booked. Try again.")); return; }
-    if (replacing) {
-      // Moving: the new slot is booked first, so the old one is only let go once the new time is held.
-      const c = await desktopClient.cancelDeploySlot(replacing.id);
-      await onBooked(c.ok ? `Moved ${r.data.slot.title} to ${env.name}, ${slotWhen(r.data.slot)}. The old time stays on the record as cancelled.` : `Booked the new time, ${slotWhen(r.data.slot)}, but the old slot couldn't be cancelled: ${CALENDAR_ERRORS[c.error] ?? "cancel it under Booked ahead"}.`);
+    if (r.data.series) {
+      await onBooked(`Booked ${r.data.slot.title} on ${env.name}, first ${slotWhen(r.data.slot)}. ${seriesSummary({ every: r.data.series.every, booked: r.data.series.booked, skipped: r.data.series.skipped.length, beyond: r.data.series.beyond })}${r.data.series.warned ? ` ${r.data.series.warned} need a look: see the note under them.` : ""}`);
       return;
     }
     await onBooked(`Booked ${r.data.slot.title} on ${env.name}, ${slotWhen(r.data.slot)}.${r.data.verdict === "warn" ? " It needs a look: see the note under it." : ""}`);
   };
   return (
-    <form ref={form} className="dl-settings dc-form" onSubmit={(e) => void submit(e)} aria-label={replacing ? `Find a new time for ${replacing.title}` : "Book a deploy slot"}>
-      {replacing && <p className="dl-sentence">Finding a new time for {replacing.title}, now {slotWhen(replacing)}. The old slot is cancelled once the new one is booked.</p>}
+    <form ref={form} className="dl-settings dc-form" onSubmit={(e) => void submit(e)} aria-label={replacing ? `${keepTime ? "Change" : "Find a new time for"} ${replacing.title}` : "Book a deploy slot"}>
+      {replacing && <p className="dl-sentence">{keepTime ? "Changing" : "Finding a new time for"} {replacing.title}, now {slotWhen(replacing)}. {started ? "It has started, so its start stays; you can change what it's for and when it ends." : "The slot itself moves: it keeps its place on the record."}</p>}
       <div className="dc-grid">
-        <label>Environment<select value={environmentId} onChange={(e) => setEnvironmentId(e.target.value)}>{data.environments.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
+        <label>Environment<select value={environmentId} disabled={Boolean(replacing)} onChange={(e) => setEnvironmentId(e.target.value)}>{data.environments.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
         <label>What you&apos;re deploying<input required maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="card-portal v3.2" /></label>
         <label><span>Repository <span className="dl-muted">(optional)</span></span><input value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="owner/name" /></label>
-        <label>Day<input type="date" required value={date} min={localDate(readAt)} onChange={(e) => setDate(e.target.value)} /></label>
-        <label>Starts<input type="time" required step={300} value={time} onChange={(e) => setTime(e.target.value)} /></label>
+        <label>Day<input type="date" required disabled={started} value={date} min={started ? undefined : localDate(readAt)} onChange={(e) => setDate(e.target.value)} /></label>
+        <label>Starts<input type="time" required disabled={started} step={300} value={time} onChange={(e) => setTime(e.target.value)} /></label>
         <label>Length<select value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>{lengths.map((m) => <option key={m} value={m}>{m < 60 ? `${m} min` : `${m / 60} h`}</option>)}</select></label>
+        {!replacing && <label>Repeats<select value={every} onChange={(e) => setEvery(e.target.value as RepeatEvery | "")}><option value="">Doesn&apos;t repeat</option>{REPEAT_EVERY.map((r) => <option key={r} value={r}>{REPEAT_LABEL[r]}</option>)}</select></label>}
+        {!replacing && every && <label>How many slots<input type="number" min={SERIES_MIN} max={SERIES_MAX} step={1} value={times} onChange={(e) => setTimes(Number(e.target.value))} /></label>}
       </div>
-      {env && (
+      {train && <p className="dl-sentence" data-testid="dc-train">{train.booked} {train.booked === 1 ? "slot" : "slots"}, {REPEAT_LABEL[every as RepeatEvery].toLowerCase()} at this time, the last on {calendarTime(train.last)}.{train.skipped ? ` ${train.skipped} would be left out: the gate would refuse ${train.skipped === 1 ? "it" : "them"} or another slot is there.` : ""}{train.beyond ? ` ${train.beyond} more fall past the 90-day booking limit.` : ""} Each one is checked on its own, and you can cancel the rest of the train at any time.</p>}
+      {env && !started && (
         <div className="dc-openings">
           <span id="dc-openings-label">{openings.length > 0 ? `Clear times on ${env.name} for ${minutes < 60 ? `${minutes} min` : spanWords(minutes * 60_000)}` : `No clear time on ${env.name} for this length in the next 14 days. Choose a shorter slot, or a time below and read what the gate says.`}</span>
           {openings.length > 0 && <div className="dc-chips" role="group" aria-labelledby="dc-openings-label">
@@ -272,7 +325,7 @@ function BookSlot({ data, now, replacing, preset, environmentId: askedEnvironmen
         {!inPast && moveTo && <button type="button" className="btn-secondary dc-move" onClick={() => { const d = new Date(Math.ceil(Date.parse(moveTo) / 60_000) * 60_000); setDate(localDate(d)); setTime(`${pad(d.getHours())}:${pad(d.getMinutes())}`); }}>Move to {calendarTime(moveTo)}</button>}
       </div>
       {error && <p role="alert" className="dl-notice">{error}</p>}
-      <button type="submit" className="btn-primary" disabled={busy || !title.trim() || !check || check.verdict === "refuse" || inPast}>{busy ? "Booking…" : replacing ? "Move to this time" : "Book slot"}</button>
+      <button type="submit" className="btn-primary" disabled={busy || !title.trim() || !check || check.verdict === "refuse" || inPast}>{busy ? (replacing ? "Saving…" : "Booking…") : replacing ? (keepTime ? "Save changes" : "Move to this time") : train ? `Book ${train.booked} slots` : "Book slot"}</button>
     </form>
   );
 }

@@ -16,6 +16,7 @@ import { FEED_DAYS_AHEAD, FEED_DAYS_BACK, FEED_FREEZE_DAYS_AHEAD } from "./calen
 import { decideRunSlotGate, slotGateEnabled, withSlotGate, type RunSlotGateOutcome } from "./slotGate";
 import { externalProviderLabel, runFinishedWell } from "@/lib/deployLanes/laneKernel";
 import { NEXT_OPENING_DAYS, retriedSlot } from "./slotApi";
+import { parseRepeat, parseSlotChange, seriesOccurrences, timeChanged, type RepeatEvery } from "./slotSeries";
 
 const DAY = 86_400_000;
 /** The calendar reads a week back (planned against what happened) and the booking horizon ahead. */
@@ -27,15 +28,15 @@ type Fail = { ok: false; error: string; status: number };
 type SlotRow = {
   id: string; environmentId: string; title: string; repositoryFullName: string | null; ref: string | null; note: string | null;
   startsAt: Date; endsAt: Date; bookedByLabel: string; bookedByUserId: string | null; status: string;
-  cancelledAt: Date | null; cancelledByLabel: string | null; createdAt: Date;
+  cancelledAt: Date | null; cancelledByLabel: string | null; createdAt: Date; seriesId?: string | null;
 };
-const SLOT_SELECT = { id: true, environmentId: true, title: true, repositoryFullName: true, ref: true, note: true, startsAt: true, endsAt: true, bookedByLabel: true, bookedByUserId: true, status: true, cancelledAt: true, cancelledByLabel: true, createdAt: true } as const;
+const SLOT_SELECT = { id: true, environmentId: true, title: true, repositoryFullName: true, ref: true, note: true, startsAt: true, endsAt: true, bookedByLabel: true, bookedByUserId: true, status: true, cancelledAt: true, cancelledByLabel: true, createdAt: true, seriesId: true } as const;
 
 export function toSlot(r: SlotRow): CalendarSlot {
   return {
     id: r.id, environmentId: r.environmentId, title: r.title, repositoryFullName: r.repositoryFullName, ref: r.ref, note: r.note,
     startsAt: r.startsAt.toISOString(), endsAt: r.endsAt.toISOString(), bookedBy: r.bookedByLabel, bookedByUserId: r.bookedByUserId,
-    status: r.status === "cancelled" ? "cancelled" : "booked", cancelledAt: r.cancelledAt?.toISOString() ?? null, cancelledBy: r.cancelledByLabel, createdAt: r.createdAt.toISOString(),
+    status: r.status === "cancelled" ? "cancelled" : "booked", cancelledAt: r.cancelledAt?.toISOString() ?? null, cancelledBy: r.cancelledByLabel, createdAt: r.createdAt.toISOString(), seriesId: r.seriesId ?? null,
   };
 }
 
@@ -64,6 +65,8 @@ export interface CalendarData {
   myFeed: { id: string; createdAt: string; lastReadAt: string | null } | null;
   me: string;
   meId: string;
+  /** Workspace members a slot can be handed to (the caller left out); empty when they couldn't be read. */
+  members: Array<{ id: string; label: string }>;
   readAt: string;
 }
 
@@ -87,8 +90,19 @@ export async function readCalendar(organizationId: string, userId: string, now =
   return {
     environments: envs, slots: slotRows.map(toSlot), deploys: deploys && mergeDeploys(deploys, outside), policy,
     myFeed: feed ? { id: feed.id, createdAt: feed.createdAt.toISOString(), lastReadAt: feed.lastReadAt?.toISOString() ?? null } : null,
-    me: await personLabel(userId), meId: userId, readAt: now.toISOString(),
+    me: await personLabel(userId), meId: userId, members: await handOverMembers(organizationId, userId), readAt: now.toISOString(),
   };
+}
+
+/** Accepted members other than the caller, by name, for the hand-over picker. Best-effort. */
+async function handOverMembers(organizationId: string, userId: string): Promise<Array<{ id: string; label: string }>> {
+  try {
+    const rows = await prisma.orgMembership.findMany({ where: { organizationId, acceptedAt: { not: null }, userId: { not: userId } }, take: 200, select: { userId: true } });
+    const users = rows.length ? await prisma.user.findMany({ where: { id: { in: rows.map((r) => r.userId) } }, select: { id: true, name: true, email: true } }) : [];
+    return users.map((u) => ({ id: u.id, label: (u.name || u.email || "A workspace member").slice(0, 120) })).sort((a, b) => a.label.localeCompare(b.label));
+  } catch {
+    return [];
+  }
 }
 
 /** "owner/name" from an Agent gateway target ("owner/name@ref"), or undefined when it isn't one. */
@@ -128,16 +142,22 @@ async function outsideDeploys(organizationId: string, since: Date): Promise<Cale
 
 /* ── Booking ──────────────────────────────────────────────────────── */
 
+/** What a repeating booking did: the slots made (the first included), the ones left out and why. */
+export interface SeriesBooked { id: string; every: RepeatEvery; slots: CalendarSlot[]; skipped: Array<{ startsAt: string; reason: string }>; beyond: number; warned: number }
+const REPEAT_WORDS: Record<RepeatEvery, string> = { day: "every day", weekday: "every weekday", week: "every week", two_weeks: "every two weeks" };
+
 /**
  * Book a slot for `userId`. Pipelines (/api/v1/deploy-slots) also pass `via` (the API key, kept in the
  * label and the audit), `next` (book the first clear time of that many minutes instead of the given
  * time, found under the same lock) and `reuseByTitle` (a retry with the same title returns the slot it
  * already booked instead of a second one).
  */
-export async function bookSlot(input: { organizationId: string; userId: string; body: unknown; now?: Date; via?: { apiKeyId: string; apiKeyName: string | null }; next?: { minutes: number }; reuseByTitle?: boolean }): Promise<{ ok: true; slot: CalendarSlot; check: SlotCheck; reused?: boolean } | Fail> {
+export async function bookSlot(input: { organizationId: string; userId: string; body: unknown; now?: Date; via?: { apiKeyId: string; apiKeyName: string | null }; next?: { minutes: number }; reuseByTitle?: boolean }): Promise<{ ok: true; slot: CalendarSlot; check: SlotCheck; reused?: boolean; series?: SeriesBooked } | Fail> {
   const now = input.now ?? new Date();
   const parsed = parseSlotInput(input.body, now);
   if (!parsed.ok) return { ok: false, error: parsed.error, status: parsed.error === "environment_not_found" ? 404 : 400 };
+  const repeat = parseRepeat(input.body);
+  if (!repeat.ok) return { ok: false, error: repeat.error, status: 400 };
   let v = parsed.value;
   const person = await personLabel(input.userId);
   const label = input.via ? `${person} (API key${input.via.apiKeyName ? ` ${input.via.apiKeyName}` : ""})`.slice(0, 160) : person;
@@ -164,12 +184,36 @@ export async function bookSlot(input: { organizationId: string; userId: string; 
       const near = await tx.deploySlot.findMany({ where: { organizationId: input.organizationId, environmentId: env.id, status: "booked", startsAt: { lt: v.endsAt }, endsAt: { gt: v.startsAt } }, take: 50, select: SLOT_SELECT });
       const check = checkSlot({ environment, startsAt: v.startsAt, endsAt: v.endsAt, slots: near.map(toSlot), policy });
       if (check.verdict === "refuse") return { ok: false as const, error: check.refusal ?? "slot_gate_closed", status: 409 };
-      const row = await tx.deploySlot.create({ data: { organizationId: input.organizationId, environmentId: env.id, title: v.title, repositoryFullName: v.repositoryFullName, ref: v.ref, note: v.note, startsAt: v.startsAt, endsAt: v.endsAt, bookedByUserId: input.userId, bookedByLabel: label }, select: SLOT_SELECT });
-      return { ok: true as const, slot: toSlot(row), check, envName: env.name, reused: false };
-    });
+      const seriesId = repeat.value ? `ser_${randomBytes(12).toString("base64url")}` : null;
+      const data = { organizationId: input.organizationId, environmentId: env.id, title: v.title, repositoryFullName: v.repositoryFullName, ref: v.ref, note: v.note, bookedByUserId: input.userId, bookedByLabel: label, seriesId };
+      const row = await tx.deploySlot.create({ data: { ...data, startsAt: v.startsAt, endsAt: v.endsAt }, select: SLOT_SELECT });
+      if (!repeat.value || !seriesId) return { ok: true as const, slot: toSlot(row), check, envName: env.name, reused: false };
+      // The rest of the train: each one checked on its own under the same lock. One the gate would
+      // refuse is left out and reported, so a freeze in week 5 doesn't lose the other weeks.
+      const { occurrences, beyond } = seriesOccurrences({ startsAt: v.startsAt, endsAt: v.endsAt, repeat: repeat.value, now });
+      const rest = occurrences.slice(1);
+      const booked = rest.length ? (await tx.deploySlot.findMany({ where: { organizationId: input.organizationId, environmentId: env.id, status: "booked", startsAt: { lt: rest[rest.length - 1].endsAt }, endsAt: { gt: rest[0].startsAt } }, take: 1000, select: SLOT_SELECT })).map(toSlot) : [];
+      const made: CalendarSlot[] = [toSlot(row)];
+      const skipped: SeriesBooked["skipped"] = [];
+      let warned = check.verdict === "warn" ? 1 : 0;
+      for (const o of rest) {
+        const c = checkSlot({ environment, startsAt: o.startsAt, endsAt: o.endsAt, slots: booked, policy });
+        if (c.verdict === "refuse") { skipped.push({ startsAt: o.startsAt.toISOString(), reason: c.refusal ?? "slot_gate_closed" }); continue; }
+        if (c.verdict === "warn") warned++;
+        const r = toSlot(await tx.deploySlot.create({ data: { ...data, startsAt: o.startsAt, endsAt: o.endsAt }, select: SLOT_SELECT }));
+        made.push(r);
+        booked.push(r);
+      }
+      return { ok: true as const, slot: toSlot(row), check, envName: env.name, reused: false, series: { id: seriesId, every: repeat.value.every, slots: made, skipped, beyond, warned } };
+    }, { timeout: 15_000 });
     if (!result.ok) return result;
     if (result.reused) return { ok: true, slot: result.slot, check: result.check, reused: true };
     const warn = result.check.verdict === "warn" ? ` (booked with a warning: ${result.check.overlaps.length ? "overlaps another slot" : "the window closes or a freeze starts during it"})` : "";
+    if (result.series) {
+      const sr = result.series;
+      await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: input.organizationId, kind: "deploy_calendar.series_booked", subjectKind: "environment", subjectId: result.slot.environmentId, summary: `${label} booked a repeating deploy slot on ${result.envName}: ${result.slot.title}, ${REPEAT_WORDS[sr.every]} from ${result.slot.startsAt}, ${sr.slots.length} slot${sr.slots.length === 1 ? "" : "s"}${sr.skipped.length ? ` (${sr.skipped.length} left out: the gate would refuse them)` : ""}`, actorUserId: input.userId, detailJson: { seriesId: sr.id, every: sr.every, slotIds: sr.slots.map((x) => x.id), skipped: sr.skipped, beyond: sr.beyond, warned: sr.warned } }).catch(() => undefined);
+      return { ok: true, slot: result.slot, check: result.check, reused: false, series: sr };
+    }
     await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: input.organizationId, kind: "deploy_calendar.slot_booked", subjectKind: "environment", subjectId: result.slot.environmentId, summary: `${label} booked a deploy slot on ${result.envName}: ${result.slot.title}, ${result.slot.startsAt} to ${result.slot.endsAt}${warn}`, actorUserId: input.userId, detailJson: { slotId: result.slot.id, verdict: result.check.verdict, overlaps: result.check.overlaps.map((s) => s.id), fit: result.check.fit.kind, ...(input.via ? { source: "api_key", apiKeyId: input.via.apiKeyId } : {}), ...(input.next ? { placement: "next" } : {}) } }).catch(() => undefined);
     return { ok: true, slot: result.slot, check: result.check, reused: false };
   } catch {
@@ -178,7 +222,7 @@ export async function bookSlot(input: { organizationId: string; userId: string; 
 }
 
 /** The person who booked a slot, or an owner or admin, cancels it before it ends. Kept on the record. */
-export async function cancelSlot(input: { organizationId: string; userId: string; canManage: boolean; slotId: string; now?: Date; via?: { apiKeyId: string } }): Promise<{ ok: true } | Fail> {
+export async function cancelSlot(input: { organizationId: string; userId: string; canManage: boolean; slotId: string; now?: Date; via?: { apiKeyId: string }; series?: boolean }): Promise<{ ok: true; cancelled: number } | Fail> {
   const now = input.now ?? new Date();
   try {
     const row = await prisma.deploySlot.findFirst({ where: { id: input.slotId, organizationId: input.organizationId }, select: SLOT_SELECT });
@@ -187,10 +231,124 @@ export async function cancelSlot(input: { organizationId: string; userId: string
     if (!own && !input.canManage) return { ok: false, error: "slot_not_yours", status: 403 };
     if (row.endsAt.getTime() <= now.getTime()) return { ok: false, error: "slot_already_over", status: 409 };
     const label = await personLabel(input.userId);
+    if (input.series && row.seriesId) {
+      // This slot and every later one of the train that hasn't started. Slots that already ran, or one
+      // open right now that isn't the one pressed, stay. A slot handed to someone else is theirs now.
+      const rest = await prisma.deploySlot.updateMany({
+        where: { organizationId: input.organizationId, seriesId: row.seriesId, status: "booked", OR: [{ id: row.id }, { startsAt: { gt: now, gte: row.startsAt } }], ...(input.canManage ? {} : { bookedByUserId: input.userId }) },
+        data: { status: "cancelled", cancelledAt: now, cancelledByUserId: input.userId, cancelledByLabel: label },
+      });
+      if (rest.count === 0) return { ok: false, error: "slot_not_found", status: 404 };
+      await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: input.organizationId, kind: "deploy_calendar.series_cancelled", subjectKind: "environment", subjectId: row.environmentId, summary: `${label} cancelled ${rest.count} repeating deploy slot${rest.count === 1 ? "" : "s"}${own ? "" : ` of ${row.bookedByLabel}`}: ${row.title}, from ${row.startsAt.toISOString()} on`, actorUserId: input.userId, detailJson: { seriesId: row.seriesId, fromSlotId: row.id, cancelled: rest.count } }).catch(() => undefined);
+      return { ok: true, cancelled: rest.count };
+    }
     const updated = await prisma.deploySlot.updateMany({ where: { id: row.id, organizationId: input.organizationId, status: "booked" }, data: { status: "cancelled", cancelledAt: now, cancelledByUserId: input.userId, cancelledByLabel: label } });
     if (updated.count === 0) return { ok: false, error: "slot_not_found", status: 404 };
     await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: input.organizationId, kind: "deploy_calendar.slot_cancelled", subjectKind: "environment", subjectId: row.environmentId, summary: `${own ? `${label} cancelled their deploy slot: ${row.title}` : `${label} cancelled ${row.bookedByLabel}'s deploy slot: ${row.title}`}${input.via ? " (with an API key)" : ""}`, actorUserId: input.userId, detailJson: { slotId: row.id, ...(input.via ? { source: "api_key", apiKeyId: input.via.apiKeyId } : {}) } }).catch(() => undefined);
-    return { ok: true };
+    return { ok: true, cancelled: 1 };
+  } catch {
+    return { ok: false, error: "deploy_calendar_unavailable", status: 503 };
+  }
+}
+
+/* ── Change, hand over, free early ────────────────────────────────── */
+
+const lockEnv = (tx: { $queryRaw: typeof prisma.$queryRaw }, organizationId: string, environmentId: string) =>
+  tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${`deploy_calendar:${organizationId}:${environmentId}`}))`;
+
+/** A slot a V19 change ticket booked follows its ticket: its time and owner aren't changed from the calendar. */
+async function inTicket(organizationId: string, slotId: string): Promise<boolean> {
+  const t = await prisma.v19ChangeTicket.findFirst({ where: { organizationId, deploySlotId: slotId }, select: { id: true } });
+  return Boolean(t);
+}
+
+/**
+ * Change a booked slot in place: what it's for, its repository, ref, note, and its time. The person who
+ * has it, or an owner or admin. A new time is checked like a booking (change window, freeze, overlap
+ * rule) under the environment's lock, leaving this slot itself out of the overlap check. The slot keeps
+ * its id; the audit record keeps what it was.
+ */
+export async function changeSlot(input: { organizationId: string; userId: string; canManage: boolean; slotId: string; body: unknown; now?: Date; via?: { apiKeyId: string } }): Promise<{ ok: true; slot: CalendarSlot; check: SlotCheck | null; changed: string[] } | Fail> {
+  const now = input.now ?? new Date();
+  try {
+    const found = await prisma.deploySlot.findFirst({ where: { id: input.slotId, organizationId: input.organizationId, status: "booked" }, select: SLOT_SELECT });
+    if (!found) return { ok: false, error: "slot_not_found", status: 404 };
+    if (found.bookedByUserId !== input.userId && !input.canManage) return { ok: false, error: "slot_not_yours", status: 403 };
+    if (found.endsAt.getTime() <= now.getTime()) return { ok: false, error: "slot_already_over", status: 409 };
+    if (await inTicket(input.organizationId, found.id)) return { ok: false, error: "slot_in_ticket", status: 409 };
+    const result = await prisma.$transaction(async (tx) => {
+      await lockEnv(tx, input.organizationId, found.environmentId);
+      const row = await tx.deploySlot.findFirst({ where: { id: found.id, organizationId: input.organizationId, status: "booked" }, select: SLOT_SELECT });
+      if (!row) return { ok: false as const, error: "slot_not_found", status: 404 };
+      const before = toSlot(row);
+      const parsed = parseSlotChange(input.body, before, now);
+      if (!parsed.ok) return { ok: false as const, error: parsed.error, status: parsed.error === "slot_already_started" ? 409 : 400 };
+      const { value: v, changed, started } = parsed.value;
+      let check: SlotCheck | null = null;
+      const env = await tx.environment.findFirst({ where: { id: row.environmentId, organizationId: input.organizationId }, select: { id: true, name: true, tier: true, changeWindowRuleJson: true, laneMode: true } });
+      if (!env) return { ok: false as const, error: "environment_not_found", status: 404 };
+      if (timeChanged(changed)) {
+        const policy = parseCalendarPolicy(await tx.deployCalendarPolicy.findUnique({ where: { organizationId: input.organizationId } }));
+        const near = await tx.deploySlot.findMany({ where: { organizationId: input.organizationId, environmentId: env.id, status: "booked", startsAt: { lt: v.endsAt }, endsAt: { gt: v.startsAt } }, take: 50, select: SLOT_SELECT });
+        // A slot already open is judged from now on: its start is history.
+        const from = started && now.getTime() > v.startsAt.getTime() ? now : v.startsAt;
+        check = checkSlot({ environment: { id: env.id, name: env.name, tier: String(env.tier), changeWindowRuleJson: env.changeWindowRuleJson, laneMode: env.laneMode }, startsAt: from, endsAt: v.endsAt, slots: near.map(toSlot), policy, exceptId: row.id });
+        if (check.verdict === "refuse") return { ok: false as const, error: check.refusal ?? "slot_gate_closed", status: 409 };
+      }
+      const saved = await tx.deploySlot.update({ where: { id: row.id }, data: { title: v.title, repositoryFullName: v.repositoryFullName, ref: v.ref, note: v.note, startsAt: v.startsAt, endsAt: v.endsAt }, select: SLOT_SELECT });
+      return { ok: true as const, slot: toSlot(saved), before, check, changed, envName: env.name };
+    });
+    if (!result.ok) return result;
+    const label = await personLabel(input.userId);
+    const b = result.before;
+    const moved = timeChanged(result.changed) ? `, ${b.startsAt} to ${b.endsAt} → ${result.slot.startsAt} to ${result.slot.endsAt}` : "";
+    await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: input.organizationId, kind: "deploy_calendar.slot_changed", subjectKind: "environment", subjectId: result.slot.environmentId, summary: `${label} changed ${b.bookedByUserId === input.userId ? "their" : `${b.bookedBy}'s`} deploy slot on ${result.envName}: ${result.slot.title} (${result.changed.join(", ")})${moved}${input.via ? " (with an API key)" : ""}`, actorUserId: input.userId, detailJson: { slotId: result.slot.id, changed: result.changed, before: { title: b.title, repositoryFullName: b.repositoryFullName ?? null, ref: b.ref ?? null, note: b.note ?? null, startsAt: b.startsAt, endsAt: b.endsAt }, verdict: result.check?.verdict ?? null, ...(input.via ? { source: "api_key", apiKeyId: input.via.apiKeyId } : {}) } }).catch(() => undefined);
+    return { ok: true, slot: result.slot, check: result.check, changed: result.changed };
+  } catch {
+    return { ok: false, error: "deploy_calendar_unavailable", status: 503 };
+  }
+}
+
+/**
+ * Hand a slot to a teammate who will do the deploy. From then on it is their slot: the "needs a booked
+ * slot" rule lets their deploy through, not the giver's. The receiver must be an accepted member.
+ */
+export async function handOverSlot(input: { organizationId: string; userId: string; canManage: boolean; slotId: string; toUserId: string; now?: Date }): Promise<{ ok: true; slot: CalendarSlot } | Fail> {
+  const now = input.now ?? new Date();
+  try {
+    const row = await prisma.deploySlot.findFirst({ where: { id: input.slotId, organizationId: input.organizationId, status: "booked" }, select: SLOT_SELECT });
+    if (!row) return { ok: false, error: "slot_not_found", status: 404 };
+    if (row.bookedByUserId !== input.userId && !input.canManage) return { ok: false, error: "slot_not_yours", status: 403 };
+    if (row.endsAt.getTime() <= now.getTime()) return { ok: false, error: "slot_already_over", status: 409 };
+    if (row.bookedByUserId === input.toUserId) return { ok: false, error: "slot_same_person", status: 409 };
+    if (await inTicket(input.organizationId, row.id)) return { ok: false, error: "slot_in_ticket", status: 409 };
+    const member = await prisma.orgMembership.findFirst({ where: { organizationId: input.organizationId, userId: input.toUserId, acceptedAt: { not: null } }, select: { userId: true } });
+    if (!member) return { ok: false, error: "slot_person_not_found", status: 404 };
+    const [toLabel, byLabel] = await Promise.all([personLabel(input.toUserId), personLabel(input.userId)]);
+    const updated = await prisma.deploySlot.updateMany({ where: { id: row.id, organizationId: input.organizationId, status: "booked", bookedByUserId: row.bookedByUserId }, data: { bookedByUserId: input.toUserId, bookedByLabel: toLabel } });
+    if (updated.count === 0) return { ok: false, error: "slot_not_found", status: 404 };
+    await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: input.organizationId, kind: "deploy_calendar.slot_handed_over", subjectKind: "environment", subjectId: row.environmentId, summary: `${byLabel} handed ${row.bookedByUserId === input.userId ? "their" : `${row.bookedByLabel}'s`} deploy slot to ${toLabel}: ${row.title}, ${row.startsAt.toISOString()} to ${row.endsAt.toISOString()}`, actorUserId: input.userId, detailJson: { slotId: row.id, fromUserId: row.bookedByUserId, fromLabel: row.bookedByLabel, toUserId: input.toUserId } }).catch(() => undefined);
+    return { ok: true, slot: { ...toSlot(row), bookedBy: toLabel, bookedByUserId: input.toUserId } };
+  } catch {
+    return { ok: false, error: "deploy_calendar_unavailable", status: 503 };
+  }
+}
+
+/** Done early: end an open slot now, so the time left goes back to the team. The slot stays on the record. */
+export async function freeSlot(input: { organizationId: string; userId: string; canManage: boolean; slotId: string; now?: Date; via?: { apiKeyId: string } }): Promise<{ ok: true; slot: CalendarSlot; freedMs: number } | Fail> {
+  const now = input.now ?? new Date();
+  try {
+    const row = await prisma.deploySlot.findFirst({ where: { id: input.slotId, organizationId: input.organizationId, status: "booked" }, select: SLOT_SELECT });
+    if (!row) return { ok: false, error: "slot_not_found", status: 404 };
+    if (row.bookedByUserId !== input.userId && !input.canManage) return { ok: false, error: "slot_not_yours", status: 403 };
+    if (row.endsAt.getTime() <= now.getTime()) return { ok: false, error: "slot_already_over", status: 409 };
+    if (row.startsAt.getTime() > now.getTime()) return { ok: false, error: "slot_not_open", status: 409 };
+    const updated = await prisma.deploySlot.updateMany({ where: { id: row.id, organizationId: input.organizationId, status: "booked", endsAt: row.endsAt }, data: { endsAt: now } });
+    if (updated.count === 0) return { ok: false, error: "slot_not_found", status: 404 };
+    const freedMs = row.endsAt.getTime() - now.getTime();
+    const label = await personLabel(input.userId);
+    await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: input.organizationId, kind: "deploy_calendar.slot_freed", subjectKind: "environment", subjectId: row.environmentId, summary: `${label} ended ${row.bookedByUserId === input.userId ? "their" : `${row.bookedByLabel}'s`} deploy slot early: ${row.title} (${Math.round(freedMs / 60_000)} min given back)${input.via ? " (with an API key)" : ""}`, actorUserId: input.userId, detailJson: { slotId: row.id, plannedEnd: row.endsAt.toISOString(), endedAt: now.toISOString(), ...(input.via ? { source: "api_key", apiKeyId: input.via.apiKeyId } : {}) } }).catch(() => undefined);
+    return { ok: true, slot: { ...toSlot(row), endsAt: now.toISOString() }, freedMs };
   } catch {
     return { ok: false, error: "deploy_calendar_unavailable", status: 503 };
   }
