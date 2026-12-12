@@ -36,7 +36,7 @@ export function ApiKeysManager() {
       fetch("/api/control/api-keys/policy").then((x) => x.json()).catch(() => null),
       fetch("/api/control/service-accounts").then((x) => x.json()).catch(() => null),
     ]);
-    setOwners(sa?.ok ? sa.serviceAccounts : []);
+    setOwners(Array.isArray(sa?.serviceAccounts) ? sa.serviceAccounts : []);
     setKeys(r?.ok ? r.apiKeys : []);
     setPolicy(p?.ok ? { policy: p.policy, sentence: p.sentence, outsideLine: p.outsideLine ?? null, outside: p.outside ?? null } : "unavailable");
   }, []);
