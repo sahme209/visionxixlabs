@@ -30,7 +30,7 @@ export async function readUncheckedSecurityAlerts(organizationId: string, now = 
  * `securityAlerts` is read only when the viewer is an owner or admin of the workspace (they alone can see alerts).
  */
 export async function readReviewQueue(organizationId: string, now = new Date(), opts: { securityAlerts?: boolean } = {}): Promise<CockpitReviewQueue> {
-  const [unexplainedChanges, deployApprovals, settingsChanges, agentActions, gatewayRequests, policyChanges, batchChanges, tickets, standard, accessRequests] = await Promise.all([
+  const [unexplainedChanges, deployApprovals, settingsChanges, agentActions, gatewayRequests, policyChanges, batchChanges, tickets, standard, accessRequests, releasePauses] = await Promise.all([
     // Same rule as the Changes page and the desktop app (needsReview): not explained by V19 and not yet reviewed.
     count(() => prisma.observedChange.count({ where: { organizationId, explained: false, acknowledgedAt: null } })),
     // Secret, flag and settings changes reuse deploy approvals under a "change:" pseudo-repository; they are counted on their own.
@@ -44,9 +44,10 @@ export async function readReviewQueue(organizationId: string, now = new Date(), 
     count(() => prisma.v19ChangeTicket.count({ where: { organizationId, state: "awaiting_approval" } })),
     count(() => prisma.v19StandardChange.count({ where: { organizationId, state: "proposed" } })),
     count(() => prisma.privilegedAccessGrant.count({ where: { organizationId, status: "pending" } })),
+    count(() => prisma.deployReleaseRun.count({ where: { organizationId, status: "waiting" } })),
   ]);
   // Tickets and standard changes settle on the same page; unknown if either read failed, never a partial count.
   const changeTickets = tickets === undefined || standard === undefined ? undefined : tickets + standard;
   const alerts = opts.securityAlerts ? await readUncheckedSecurityAlerts(organizationId, now) : undefined;
-  return { unexplainedChanges, securityAlerts: alerts?.total, securityAlertsHigh: alerts?.high, deployApprovals, settingsChanges, agentActions, gatewayRequests, policyChanges, batchChanges, changeTickets, accessRequests };
+  return { unexplainedChanges, securityAlerts: alerts?.total, securityAlertsHigh: alerts?.high, deployApprovals, settingsChanges, agentActions, gatewayRequests, policyChanges, batchChanges, changeTickets, accessRequests, releasePauses };
 }

@@ -105,7 +105,20 @@ export type GithubWriteGuard = (() => Promise<void>) & {
   resolveToken(repository: { owner: string; repo: string }): Promise<{ ok: true; token: string } | { ok: false; error: string }>;
 };
 
-export async function runGovernedDeploy(request: NextRequest, session: GovernedDeployActor, writeGuard: (profile: "deployment_dispatch" | "production_bypass_dispatch") => GithubWriteGuard): Promise<NextResponse> {
+/**
+ * Internal only (never read from the request body): a deploy process release hands its compiled steps for this
+ * environment and the commit it pinned. The steps replace `.v19/deploy.json`; every gate still runs.
+ */
+export interface ProcessReleaseDeploy {
+  runnerPipeline: CiPipeline;
+  releaseId: string;
+  releaseVersion: string;
+  segment: number;
+  /** The commit the release pinned: the ref must still point at it. */
+  commitSha: string;
+}
+
+export async function runGovernedDeploy(request: NextRequest, session: GovernedDeployActor, writeGuard: (profile: "deployment_dispatch" | "production_bypass_dispatch") => GithubWriteGuard, opts: { processRelease?: ProcessReleaseDeploy } = {}): Promise<NextResponse> {
   const body = (await request.json().catch(() => null)) as {
     repositoryFullName?: unknown;
     environmentId?: unknown;
@@ -502,7 +515,12 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
   // A runner deploy runs the repository's own .v19/deploy.json, read at the exact approved commit before anything
   // is reserved: a missing or invalid file refuses the deploy and leaves nothing to release.
   let runnerProcess: CiPipeline | null = null;
-  if (runnerTarget) {
+  const processRelease = opts.processRelease ?? null;
+  if (processRelease) {
+    if (!runnerTarget) return NextResponse.json({ ok: false, error: "deploy_process_needs_runner_target", message: "A deploy process release runs on a V19 Runner: set one for this repository and environment in Settings → Environments." }, { status: 409 });
+    if (policy.sourceCommitSha !== processRelease.commitSha) return NextResponse.json({ ok: false, error: "release_commit_moved", message: `${sourceRef} now points at ${policy.sourceCommitSha.slice(0, 12)}, not the commit release ${processRelease.releaseVersion} pinned (${processRelease.commitSha.slice(0, 12)}). Create a new release.` }, { status: 409 });
+    runnerProcess = processRelease.runnerPipeline;
+  } else if (runnerTarget) {
     const process = await readDeployProcessAt(tokenResult.token, repo.owner, repo.repo, policy.sourceCommitSha).catch(() => ({ ok: false as const, error: "deploy_process_unreadable" as const }));
     if (!process.ok) return NextResponse.json({ ok: false, error: process.error.startsWith("deploy_process_invalid") ? "deploy_process_invalid" : process.error, message: deployProcessMessage(process.error) }, { status: process.error === "deploy_process_unreadable" ? 502 : 409 });
     runnerProcess = process.pipeline;
@@ -655,9 +673,9 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
     try {
       await appendAuditEvent(prisma as unknown as AuditEventRepo, {
         organizationId, kind: "release.deploy_triggered", subjectKind: "environment", subjectId: environmentId,
-        summary: `Sent ${repositoryFullName}@${sourceRef} (commit ${policy.sourceCommitSha.slice(0, 12)}, ${built.pipeline.steps.length} step${built.pipeline.steps.length === 1 ? "" : "s"} from ${DEPLOY_PROCESS_PATH}) to the V19 Runner on ${runnerTarget.serverName} for ${environment.slug} from ${viaLabel(session)}${policy.policyId ? ` under branch policy ${policy.policyId}` : ""}${built.skipped.length ? `. Variables left out (not valid environment names): ${built.skipped.slice(0, 10).join(", ")}` : ""}${releaseRequestId ? `. Carries out release request ${releaseRequestId}` : ""}${deploySlotId ? ". In the deployer's booked slot" : ""}`,
+        summary: `Sent ${repositoryFullName}@${sourceRef} (commit ${policy.sourceCommitSha.slice(0, 12)}, ${built.pipeline.steps.length} step${built.pipeline.steps.length === 1 ? "" : "s"} from ${processRelease ? `deploy process release ${processRelease.releaseVersion}${processRelease.segment ? `, part ${processRelease.segment + 1}` : ""}` : DEPLOY_PROCESS_PATH}) to the V19 Runner on ${runnerTarget.serverName} for ${environment.slug} from ${viaLabel(session)}${policy.policyId ? ` under branch policy ${policy.policyId}` : ""}${built.skipped.length ? `. Variables left out (not valid environment names): ${built.skipped.slice(0, 10).join(", ")}` : ""}${releaseRequestId ? `. Carries out release request ${releaseRequestId}` : ""}${deploySlotId ? ". In the deployer's booked slot" : ""}`,
         actorUserId: String(session.userId),
-        detailJson: { runnerJobId: jobId, serverId: runnerTarget.serverId, steps: built.pipeline.steps.map((step) => step.name), image: built.pipeline.image, ...(deploySlotId ? { deploySlotId } : {}) },
+        detailJson: { runnerJobId: jobId, serverId: runnerTarget.serverId, ...(processRelease ? { processRelease: { releaseId: processRelease.releaseId, segment: processRelease.segment } } : {}), steps: built.pipeline.steps.map((step) => step.name), image: built.pipeline.image, ...(deploySlotId ? { deploySlotId } : {}) },
       });
     } catch { /* best-effort */ }
     if (emergencyBypass) {

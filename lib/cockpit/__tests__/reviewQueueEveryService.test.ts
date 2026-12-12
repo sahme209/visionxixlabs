@@ -10,6 +10,12 @@ describe("the bell lists what every V19 service is waiting on", () => {
     expect(items.find((i) => i.key === "batchChanges")!.href).toBe("/control/batch");
     expect(reviewCountsByHref(items)["/control/governance"]).toBe(3);
   });
+  it("lists release runs paused for a person right after deploy approvals", () => {
+    const items = reviewQueueItems({ deployApprovals: 1, releasePauses: 2, settingsChanges: 1 });
+    expect(items.map((i) => i.key)).toEqual(["deployApprovals", "releasePauses", "settingsChanges"]);
+    expect(items[1]!.label).toBe("2 releases paused for a person");
+    expect(items[1]!.href).toBe("/control/processes?tab=releases");
+  });
   it("leaves out a queue that could not be read rather than showing 0", () => {
     expect(reviewQueueItems({ deployApprovals: 1, batchChanges: undefined }).map((i) => i.key)).toEqual(["deployApprovals"]);
   });

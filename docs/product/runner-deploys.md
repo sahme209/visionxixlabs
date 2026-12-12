@@ -45,8 +45,10 @@ A rollback to an earlier runner deploy runs that deploy's **recorded** pipeline 
 `V19_DEPLOY=rollback` and fresh V19 facts. A deploy with no recorded pipeline is refused (`rollback_target_not_pinned`).
 Rollbacks skip the production guard, as they do for every other target.
 
-Promotion between environments still refuses runner deploys (`branch_policy_promotion_artifact_unverified`). That will
-change when releases (an immutable package) arrive in the deploy process work.
+Promotion between environments still refuses runner deploys made outside a release
+(`branch_policy_promotion_artifact_unverified`). A deploy process release is the way to promote on the runner: it pins
+the exact commit and moves through its lifecycle only on proof (see `docs/product/deploy-processes.md`, Releases and
+lifecycles).
 
 ## Safety
 
