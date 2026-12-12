@@ -80,6 +80,7 @@ html[data-theme="light"] .ub-dot[data-tone="red"] { background: #b91c1c; }
 .ub-receipt-group { margin: 8px 24px 0; padding-top: 12px; font-size: 11px; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; color: var(--ub-ink3); }
 .ub-receipt-group + .ub-lines > li:first-child { padding-top: 8px; }
 .ub-receipt-empty { padding: 8px 24px 12px; }
+.ub-receipt-bar { margin: 12px 24px 0; }
 .ub-receipt .ub-total { margin-top: 0; border-radius: 0; }
 .ub-receipt .ub-total-card { margin-top: 12px; }
 .ub-receipt .ub-total-quiet { border-top-color: var(--ub-faint); border-radius: 0 0 12px 12px; }

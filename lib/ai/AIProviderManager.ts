@@ -21,7 +21,7 @@ import {
 import { PROVIDER_PRIORITY } from "./AIModelRegistry";
 import { runWithFallback } from "./AIFallbackHandler";
 import { recordUsage } from "./AIUsageLogger";
-import { redact } from "@/lib/security/redaction";
+import { safeForModel } from "./modelInput";
 import { recordAIUsageEvent } from "@/lib/billing/recordAIUsageEvent";
 import { publicBillingPolicyEnabled } from "@/lib/billing/publicBillingConfig";
 import { consumeGovernedExtractAdmission, consumeGovernedTextAdmission, discardGovernedAIAdmission, type GovernedAIAdmission, type GovernedExtractAdmission } from "@/lib/billing/governedExtractAdmission";
@@ -147,7 +147,7 @@ export class AIProviderManager {
     // accidentally-pasted key or connection string in a user prompt, or
     // in auto-generated release/incident context, never reaches a
     // third-party API unredacted.
-    const safePrompt = redact(prompt);
+    const safePrompt = safeForModel(prompt);
     const out = await runWithFallback<AITextResponse>(
       this.chain({ only: options?.only, allowedProviders: options?.allowedProviders, fallbackOrder: options?.fallbackOrder }),
       (p) => p.generateText(safePrompt, this.optionsForProvider(p, options)),
@@ -161,7 +161,7 @@ export class AIProviderManager {
     const gateway = this.admittedGateway(options);
     const out = await runWithFallback<AITextResponse>(
       [gateway],
-      () => gateway.generateTextOnce(redact(prompt), this.optionsForProvider(gateway, options)),
+      () => gateway.generateTextOnce(safeForModel(prompt), this.optionsForProvider(gateway, options)),
       { task: "generate_text", correlationId: options.correlationId, organizationId: options.organizationId },
     );
     return out.result;
@@ -169,7 +169,7 @@ export class AIProviderManager {
 
   async summarize(text: string, options?: AIRequestOptions & { only?: AIProviderName }): Promise<AITextResponse> {
     requireAdmittedWorkspaceCall(options);
-    const safeText = redact(text);
+    const safeText = safeForModel(text);
     const out = await runWithFallback<AITextResponse>(
       this.chain({ only: options?.only, allowedProviders: options?.allowedProviders, fallbackOrder: options?.fallbackOrder }),
       (p) => p.summarize(safeText, this.optionsForProvider(p, options)),
@@ -180,7 +180,7 @@ export class AIProviderManager {
 
   async classify(text: string, labels: readonly string[], options?: AIRequestOptions & { only?: AIProviderName }): Promise<AIClassifyResponse> {
     requireAdmittedWorkspaceCall(options);
-    const safeText = redact(text);
+    const safeText = safeForModel(text);
     const out = await runWithFallback<AIClassifyResponse>(
       this.chain({ only: options?.only, allowedProviders: options?.allowedProviders, fallbackOrder: options?.fallbackOrder }),
       (p) => p.classify(safeText, labels, this.optionsForProvider(p, options)),
@@ -195,7 +195,7 @@ export class AIProviderManager {
     options?: AIRequestOptions & { only?: AIProviderName },
   ): Promise<AIStructuredResponse<T>> {
     requireAdmittedWorkspaceCall(options);
-    const safeText = redact(text);
+    const safeText = safeForModel(text);
     const out = await runWithFallback<AIStructuredResponse<T>>(
       this.chain({ only: options?.only, allowedProviders: options?.allowedProviders, fallbackOrder: options?.fallbackOrder }),
       (p) => p.extractStructuredData<T>(safeText, schemaHint, this.optionsForProvider(p, options)),
@@ -285,7 +285,7 @@ export class AIProviderManager {
     const gatewayOptions = this.optionsForProvider(gateway, options);
     const authority = consumeGovernedTextAdmission(admission, gatewayOptions ?? options);
     await authority.assertCurrentPolicy();
-    for await (const chunk of gateway.streamTextOnce(redact(prompt), {
+    for await (const chunk of gateway.streamTextOnce(safeForModel(prompt), {
       ...gatewayOptions, abortSignal: options.abortSignal,
     })) {
       if (!chunk.done) {
@@ -310,7 +310,7 @@ export class AIProviderManager {
   ): Promise<AIStructuredResponse<T>> {
     if (!starterLaneConfigured()) throw new AIProviderError({ provider: "vercel_gateway", kind: "not_configured", message: "starter lane is not configured", retryable: false });
     const gateway = this.admittedGateway({ only: "vercel_gateway" });
-    const response = await gateway.generateStructuredTextOnce(redact(text), schemaHint, {
+    const response = await gateway.generateStructuredTextOnce(safeForModel(text), schemaHint, {
       organizationId: options.organizationId, correlationId: options.correlationId,
       model: STARTER.model, maxTokens: STARTER.maxOutputTokens, temperature: 0.1,
       byok: { [STARTER.provider]: [{ apiKey: process.env.DEEPINFRA_API_KEY!.trim() }] },
@@ -368,7 +368,7 @@ export class AIProviderManager {
       const authority = consumeGovernedExtractAdmission(admission, { ...options, model: gatewayOptions?.model ?? gateway.defaultModel }, { text, schemaHint, ...(options.images?.length ? { images: options.images } : {}) });
       const out = await runWithFallback<AITextResponse>(
         [gateway],
-        () => gateway.generateStructuredTextOnce(redact(text), schemaHint, { ...gatewayOptions, ...(authority.smallAgentDispatch ? { smallAgentDispatch: authority.smallAgentDispatch } : {}), ...(authority.smallAgent55Dispatch ? {smallAgent55Dispatch:authority.smallAgent55Dispatch}: {}) }),
+        () => gateway.generateStructuredTextOnce(safeForModel(text), schemaHint, { ...gatewayOptions, ...(authority.smallAgentDispatch ? { smallAgentDispatch: authority.smallAgentDispatch } : {}), ...(authority.smallAgent55Dispatch ? {smallAgent55Dispatch:authority.smallAgent55Dispatch}: {}) }),
         { task: "extract_structured_data", correlationId: options.correlationId, organizationId: options.organizationId },
       );
       await authority.record(out.result);
@@ -403,7 +403,7 @@ export class AIProviderManager {
       // Exact, bounded server-side opt-in preserves unverified model routes by default.
       const jsonModels = process.env.AXIOM_GATEWAY_STRUCTURED_JSON_MODELS ?? "";
       const jsonMode = jsonModels.length <= 4096 && jsonModels.split(",").some(id => id.trim() === model);
-      for await (const chunk of gateway.streamTextOnce(redact(text), {
+      for await (const chunk of gateway.streamTextOnce(safeForModel(text), {
         ...gatewayOptions, abortSignal: options.abortSignal,
         ...(authority.smallAgentDispatch ? { smallAgentDispatch: authority.smallAgentDispatch } : {}), ...(authority.smallAgent55Dispatch ? {smallAgent55Dispatch:authority.smallAgent55Dispatch}: {}),
         system: `Return valid JSON only. The required shape is: ${schemaHint}`,
@@ -445,7 +445,7 @@ export class AIProviderManager {
     }
     const t0 = Date.now();
     try {
-      for await (const chunk of head.streamText(redact(prompt), this.optionsForProvider(head, options))) {
+      for await (const chunk of head.streamText(safeForModel(prompt), this.optionsForProvider(head, options))) {
         yield chunk;
       }
       recordUsage({

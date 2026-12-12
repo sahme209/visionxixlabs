@@ -17,6 +17,7 @@ import { handlePreviewDeliveryNow } from "@/lib/releaseops/previewEnvironmentsSe
 import { handleHostingBranchPreviewDelivery, handleHostingPreviewDelivery } from "@/lib/hosting/hostingApps";
 import { handleHostingPushDelivery } from "@/lib/hosting/hostingOpsStore";
 import { checkEventSha, handleHostingCheckDelivery } from "@/lib/hosting/hostingCheckGateStore";
+import { recheckHandoffsForCommit } from "@/lib/approvalHandoff/handoffServer";
 import { handleAutoCancelDelivery } from "@/lib/pipelineRuns/pipelineSpeedReader";
 import { handleGithubMergeCheckDelivery } from "@/lib/connectors/github/githubMergeCheckRun";
 import { purgeInstallationTokenCache } from "@/lib/connectors/github/githubAppAuth";
@@ -119,6 +120,15 @@ export async function POST(req: NextRequest): Promise<Response> {
       after(async () => { try { await handleHostingCheckDelivery(eventKind, payload); } catch { /* the 5-minute run catches up */ } });
     } catch (err) {
       console.error("[GitHub Webhook] hosting check gate could not be scheduled:", err instanceof Error ? err.name : "unknown");
+    }
+  }
+  // Agent hand-offs: a finished check on a commit a handed-over deploy waits on is rechecked now, not in 5 minutes.
+  const handoffSha = r.status < 500 && process.env.V19_APPROVAL_HANDOFFS !== "off" ? checkEventSha(eventKind, payload) : null;
+  if (handoffSha) {
+    try {
+      after(async () => { try { await recheckHandoffsForCommit(handoffSha); } catch { /* the 5-minute run catches up */ } });
+    } catch (err) {
+      console.error("[GitHub Webhook] hand-off recheck could not be scheduled:", err instanceof Error ? err.name : "unknown");
     }
   }
   // V19 Runner: a new pull request head (same repository only) or a push to the default branch queues a test job

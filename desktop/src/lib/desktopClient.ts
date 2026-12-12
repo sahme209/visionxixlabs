@@ -1914,11 +1914,11 @@ export class DesktopClient {
     return this.post("/api/desktop/environments/workflow-targets", input);
   }
 
-  listRunnerTargets(environmentId: string): Promise<ApiResult<{ targets: Array<{ id: string; repositoryFullName: string; serverId: string; serverIds?: string[]; rolloutWindow?: string | null }>; servers: Array<{ id: string; name: string; ready: boolean }>; processPath: string }>> {
+  listRunnerTargets(environmentId: string): Promise<ApiResult<{ targets: Array<{ id: string; repositoryFullName: string; serverId: string; serverIds?: string[]; rolloutWindow?: string | null; onFailure?: string | null }>; servers: Array<{ id: string; name: string; ready: boolean }>; processPath: string }>> {
     return this.get(`/api/desktop/environments/runner-targets?environmentId=${encodeURIComponent(environmentId)}`);
   }
 
-  saveRunnerTarget(input: { environmentId: string; repositoryFullName: string; serverIds: string[]; rolloutWindow?: string | null }): Promise<ApiResult<{ id: string }>> {
+  saveRunnerTarget(input: { environmentId: string; repositoryFullName: string; serverIds: string[]; rolloutWindow?: string | null; onFailure?: "stop" | "ask" }): Promise<ApiResult<{ id: string }>> {
     return this.post("/api/desktop/environments/runner-targets", input);
   }
 

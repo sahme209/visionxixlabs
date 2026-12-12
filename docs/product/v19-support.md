@@ -11,7 +11,7 @@ V19 Support answers customers on three channels and resolves common problems wit
 Code: `lib/supportAgent/` (pure kernel, policy, replies and tokens; `agent.ts` runs one turn through injected tools; `*.server.ts` holds the live tools). Conversations are `Lead` rows (`source` = `contact`, `support_email`, `support_chat`) with the transcript under `fullPayload.support`; every turn writes an `AuditLog` entry `support_turn`. The founder console's Contact requests list shows them with escalation badges.
 
 ## What it does on its own
-- Answers how-to questions from the V19 docs index, live service status, pricing, downloads, vendor and security questionnaires (self-serve pack, honest self-assessment wording, no compliance claims).
+- Answers how-to questions from the V19 docs index, live service status, pricing, downloads, vendor and security questionnaires (self-serve pack, honest self-assessment wording, no compliance claims). Docs answers are the plain-words answer for everyday questions, else one short passage that covers the question (`supportDocsAnswer` in `lib/v19Helper/docsAnswer.ts`), never a whole docs entry or code.
 - Sends password reset links (single use, one hour) and fresh verification links — only to the address stored on the account.
 - Refunds unused prepaid credit packs within 30 days (Terms), up to `SUPPORT_AUTO_REFUND_MAX_CENTS` (default $500), when an owner or admin asks and confirms. The policy is re-checked at confirmation; Stripe's idempotency key makes a second click a no-op. `SUPPORT_AUTO_REFUNDS=off` pauses this.
 - Logs bug reports; ignores unsolicited sales pitches.
