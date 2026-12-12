@@ -52,6 +52,12 @@ export const AREAS: ReadonlyArray<{ id: WhsAreaId; label: string; href: string; 
   { id: "security_alerts", label: "Security alerts", href: "/control/settings?section=security#security-alerts", quiet: "/control/settings?section=security#security-alerts" },
 ];
 
+/** The cockpit page a line opens: anchors on Audit & security itself are made absolute for links from elsewhere (the desktop app). */
+export const AUDIT_SECURITY_PATH = "/control/audit-security";
+export function cockpitPath(href: string): string {
+  return href.startsWith("#") ? `${AUDIT_SECURITY_PATH}${href}` : href;
+}
+
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
 function sceneLine(id: WhsAreaId, label: string, href: string, quiet: string, s: WhsScene | null): WhsLine {

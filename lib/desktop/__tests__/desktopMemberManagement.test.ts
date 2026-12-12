@@ -7,7 +7,7 @@ vi.mock("@tauri-apps/plugin-shell", () => ({ open: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("../../../desktop/src/lib/preferences", () => ({ readDesktopPreferences: vi.fn().mockResolvedValue(null), writeDesktopPreferences: vi.fn() }));
 vi.mock("../../../desktop/src/lib/desktopClient", () => ({ desktopClient: {
-  get config() { return m.context; }, getContextRevision: () => 1, subscribeContext: () => () => {},
+  get config() { return m.context; }, getWorkspaceHealth: () => Promise.resolve({ ok: false, error: "not_in_this_test" }), getContextRevision: () => 1, subscribeContext: () => () => {},
   listWorkspaceMembers: () => m.readingOverview ? Promise.resolve({ ok: true, data: { currentUserId: "owner", members: [] } }) : m.list(),
   updateWorkspaceMemberRole: m.update, removeWorkspaceMember: m.remove, signOutWorkspaceMember: m.signOut, cancelWorkspaceInvite: m.cancel, resendWorkspaceInvite: m.resend, assignWorkspaceCustomRole: m.assign, exportAuditLog: m.exportLog, verifyAuditIntegrity: vi.fn(async () => ({ ok: false, error: "fixture_unavailable" })), listAuditStreams: vi.fn(async () => ({ ok: false, error: "fixture_unavailable" })), releaseEvidencePack: vi.fn(),
 } }));
