@@ -22,7 +22,7 @@ spec:
       serviceAccountName: {{ include "v19.serviceAccountName" . }}
       automountServiceAccountToken: false
       {{- include "v19.imagePullSecrets" . | nindent 6 }}
-      securityContext: {{- include "v19.podSecurity" (dict "uid" 999) | nindent 8 }}
+      securityContext: {{- include "v19.podSecurity" (dict "uid" 999 "openshift" .Values.openshift.enabled) | nindent 8 }}
       {{- if and .Values.upgrade.backupBeforeMigrate .Values.backup.enabled }}
       initContainers:
         - name: backup

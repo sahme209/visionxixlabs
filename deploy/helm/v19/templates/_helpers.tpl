@@ -49,11 +49,15 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 
 {{/* Restricted pod security: non-root, no privilege escalation, read-only root, no capabilities. */}}
+{{/* On OpenShift the restricted-v2 SCC assigns the user and group from the namespace range, so the
+     chart leaves them unset there (setting them would be refused). */}}
 {{- define "v19.podSecurity" -}}
 runAsNonRoot: true
+{{- if not .openshift }}
 runAsUser: {{ .uid }}
 runAsGroup: {{ .uid }}
 fsGroup: {{ .uid }}
+{{- end }}
 seccompProfile:
   type: RuntimeDefault
 {{- end -}}
@@ -87,6 +91,10 @@ imagePullSecrets:
   value: locked
 - name: V19_EGRESS_ALLOW
   value: {{ join "," .Values.egress.allowedHosts | quote }}
+{{- end }}
+{{- if .Values.metrics.enabled }}
+- name: V19_METRICS
+  value: "on"
 {{- end }}
 {{- if .Values.postgresql.enabled }}
 - name: NODE_EXTRA_CA_CERTS
