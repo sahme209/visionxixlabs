@@ -29,11 +29,14 @@ export function ApiKeysManager() {
   const [locking, setLocking] = useState<{ id: string; cidrs: string[]; blocked?: string[] | null } | null>(null); const [lockError, setLockError] = useState<string | null>(null);
   const [rotated, setRotated] = useState<{ fromId: string; name: string; plaintext: string; oldEndsAt: string } | null>(null); const [rotateError, setRotateError] = useState<string | null>(null);
   const [policy, setPolicy] = useState<ApiKeyPolicyView | null | "unavailable">(null);
+  const [owners, setOwners] = useState<{ id: string; name: string; role: string }[]>([]); const [ownerId, setOwnerId] = useState("");
   const load = useCallback(async () => {
-    const [r, p] = await Promise.all([
+    const [r, p, sa] = await Promise.all([
       fetch("/api/control/api-keys").then((x) => x.json()).catch(() => null),
       fetch("/api/control/api-keys/policy").then((x) => x.json()).catch(() => null),
+      fetch("/api/control/service-accounts").then((x) => x.json()).catch(() => null),
     ]);
+    setOwners(Array.isArray(sa?.serviceAccounts) ? sa.serviceAccounts : []);
     setKeys(r?.ok ? r.apiKeys : []);
     setPolicy(p?.ok ? { policy: p.policy, sentence: p.sentence, outsideLine: p.outsideLine ?? null, outside: p.outside ?? null } : "unavailable");
   }, []);
@@ -45,7 +48,7 @@ export function ApiKeysManager() {
 
   async function create() {
     setBusy(true); setError(null); setSecret(null);
-    const r = await fetch("/api/control/api-keys", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, scopes, expiresInDays: days, allowedIps }) }).then((x) => x.json()).catch(() => null);
+    const r = await fetch("/api/control/api-keys", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, scopes, expiresInDays: days, allowedIps, ...(ownerId ? { serviceAccountId: ownerId } : {}) }) }).then((x) => x.json()).catch(() => null);
     if (r?.ok) { setSecret({ name: name.trim(), plaintext: r.apiKey.plaintext }); setFresh(r.apiKey.id ?? null); setCreating(false); setName(""); setAllowedIps(""); await load(); } else setError(apiKeyErrorText(r?.error, r?.entry));
     setBusy(false);
   }
@@ -92,6 +95,10 @@ export function ApiKeysManager() {
             <label htmlFor="key-name" className="block text-xs text-zinc-400">Name</label>
             <input id="key-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="github-actions-deploy" autoFocus={creating} className="mt-1 w-full rounded-md border border-white/10 bg-black/30 px-3 py-2 text-sm" />
           </div>
+          {owners.length > 0 && <div className="w-56">
+            <label htmlFor="key-owner" className="block text-xs text-zinc-400">Belongs to</label>
+            <select id="key-owner" value={ownerId} onChange={(e) => setOwnerId(e.target.value)} className="mt-1 w-full rounded-md border border-white/10 bg-black/30 px-3 py-2 text-sm"><option value="">You</option>{owners.map((o) => <option key={o.id} value={o.id}>{o.name} (service account)</option>)}</select>
+          </div>}
           <div className="w-40">
             <label htmlFor="key-days" className="block text-xs text-zinc-400">Expires after</label>
             <select id="key-days" value={days} onChange={(e) => setDays(Number(e.target.value))} className="mt-1 w-full rounded-md border border-white/10 bg-black/30 px-3 py-2 text-sm">{dayChoices.map((d) => <option key={d} value={d}>{d} days</option>)}</select>

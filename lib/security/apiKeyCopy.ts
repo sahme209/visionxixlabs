@@ -17,6 +17,8 @@ const API_KEY_ERRORS: Record<string, string> = {
   expiry_invalid: "Keys last between 1 and 90 days.",
   too_many_keys: "This workspace already has 20 active keys. Revoke one first.",
   governance_enrolled_credential_increase: "This workspace is enrolled in Governance, so new keys wait until it is unenrolled. Revoking keys still works.",
+  service_account_not_found: "That service account no longer exists or was switched off.",
+  service_accounts_unavailable: "Service accounts couldn't be read right now, so the key wasn't created.",
   ...API_KEY_POLICY_ERRORS,
 };
 
