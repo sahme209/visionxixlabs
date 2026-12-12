@@ -74,7 +74,7 @@ export function spendMonthChoices(now: Date): SpendMonth[] {
 
 // A cell that starts with = + - @ (or a tab/return) is quoted with a leading apostrophe so a
 // spreadsheet never runs it as a formula; an email can legally start with some of these.
-function csvCell(value: string): string {
+export function csvCell(value: string): string {
   const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
   return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
