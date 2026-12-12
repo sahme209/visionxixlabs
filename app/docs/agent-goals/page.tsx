@@ -58,6 +58,17 @@ export default function AgentGoalsDocsPage() {
     <li>Limits: 15 minutes per run by default (30 at most), 2 at once per person, 40 a day per workspace. Cockpit → Runners → Agent runs lists them with Cancel.</li>
    </ul>
   </DocSection>
+  <DocSection id="ai-agents-page" kicker="04" title="The AI agents page in the cockpit">
+   <p>Owners and admins set the Agent up in the cockpit under <a href="/control/ai-agents">AI agents</a>:</p>
+   <ul className="list-disc space-y-1 pl-5">
+    <li><strong>Agent identity</strong>: switch the Agent on, Build mode (its own v19/ branches and pull requests without an approval each time; merges, deploys, CI/CD files and production always need one), background goals and the model for background work.</li>
+    <li><strong>Approved model routing</strong>: which models people can pick in the Agent and the default. Use is paid from workspace credits, or from your own key under <strong>Bring your own key</strong>.</li>
+    <li><strong>Organization spending limit</strong>: the most one Agent run may cost, alongside prepaid credits.</li>
+    <li><strong>How much the Agent does on its own</strong>: from observe and recommend up to running authorized workflows. Approvals and environment rules always apply.</li>
+    <li><strong>Tool access</strong>: which tools the Agent may use. Write tools need an approval, except Build mode work on its own branches.</li>
+   </ul>
+   <p>What the Agent did is in the audit log (cockpit Audit &amp; security) and, for each chat, in the desktop Agent&apos;s Details panel.</p>
+  </DocSection>
   <DocFooterNav />
  </>;
 }
