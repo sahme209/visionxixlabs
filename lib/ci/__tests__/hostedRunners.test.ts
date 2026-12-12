@@ -201,3 +201,11 @@ describe("hosted runners: paid from the balance", () => {
     expect(awsCostCents(standard, 0)).toBe(0);
   });
 });
+
+describe("startOfferLabel", () => {
+  it("says about when there is history and at most when there is none", async () => {
+    const { startOfferLabel } = await import("../hostedRunners");
+    expect(startOfferLabel({ usualCents: 4, mostCents: 60 })).toBe("Start on V19's machine, about 4¢");
+    expect(startOfferLabel({ usualCents: null, mostCents: 60 })).toBe("Start on V19's machine, at most 60¢");
+  });
+});
