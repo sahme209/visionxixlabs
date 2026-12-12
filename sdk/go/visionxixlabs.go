@@ -2630,6 +2630,18 @@ func (c *Client) RequestFlagChange(ctx context.Context, req FlagChangeRequest) (
 	return out.Data, nil
 }
 
+// RequestFlagChangeIdempotent is RequestFlagChange with an Idempotency-Key (8–255 characters): a retried
+// request returns the first answer instead of asking twice. Required scope: flags:flip.
+func (c *Client) RequestFlagChangeIdempotent(ctx context.Context, req FlagChangeRequest, idempotencyKey string) (json.RawMessage, error) {
+	var out struct {
+		Data json.RawMessage `json:"data"`
+	}
+	if err := c.doWithHeaders(ctx, "POST", "/api/v1/flags/flips", req, &out, map[string]string{"Idempotency-Key": idempotencyKey}); err != nil {
+		return nil, err
+	}
+	return out.Data, nil
+}
+
 // ReportFlagHealth reports release health ("healthy", "degraded" or "unhealthy") for an environment.
 // "unhealthy" returns V19 flag changes rolling out there (or finished within the hour) with automatic revert
 // on to what they served before; flagKeys limits it to those flags. Required scope: flags:flip.
