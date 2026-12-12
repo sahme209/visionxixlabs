@@ -45,6 +45,16 @@ describe("roomToGrow", () => {
     expect(g.free.workspaces).toBe(8);
     expect(g.free.top.map((a) => a.organizationId)).toEqual(["org_f7", "org_f6", "org_f5"]);
   });
+  it("names each account's most used feature only when one was read and used", () => {
+    const g = roomToGrow([
+      free("org_free_flags", { activity: { recent: 40, prior: 0 }, topFeature: { label: "V19 Flags", last30: 12 } }),
+      free("org_free_none", { activity: { recent: 30, prior: 0 } }),
+      free("org_free_zero", { activity: { recent: 20, prior: 0 }, topFeature: { label: "Preview window", last30: 0 } }),
+      row("org_rise_runner", { activity: { recent: 60, prior: 20 }, topFeature: { label: "V19 Runner", last30: 9 } }),
+    ], NOW);
+    expect(g.free.top.map((a) => a.topFeature)).toEqual([{ label: "V19 Flags", last30: 12 }, undefined, undefined]);
+    expect(g.rising.top[0].topFeature).toEqual({ label: "V19 Runner", last30: 9 });
+  });
   it("matches the list filters", () => {
     expect(customerList(rows, "usage_rising", "paid", 200, NOW).rows.map((r) => r.organizationId)).toEqual(["org_rise_big", "org_rise_small"]);
     expect(customerList(rows, "free_active", "active", 200, NOW).counts.free_active).toBe(2);
