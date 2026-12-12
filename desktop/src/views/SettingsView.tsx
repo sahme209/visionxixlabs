@@ -2335,8 +2335,8 @@ function DeploymentTargetPanel({ environment, environments, onOpenDeployments }:
       <div className="rounded-lg border border-white/[0.07] bg-white/2.5 px-3 py-2.5 text-[12px] text-zinc-400">
         {savedTarget
           ? <><span className="font-medium text-zinc-200">{environment.name}</span> deploys only to <span className="font-mono text-zinc-300">{savedTarget.region} / {savedTarget.ecsCluster} / {savedTarget.ecsService}</span> (saved target).</>
-          : <><span className="font-medium text-zinc-200">{environment.name}</span> has no saved deploy target yet.</>}
-        {targetDirty && <span className="mt-1 block text-amber-300">Unsaved changes below aren't used until you save them.</span>}
+          : <><span className="font-medium text-zinc-200">{environment.name}</span> has no saved AWS ECS target. That is fine when it deploys through a GitHub workflow, V19 Hosting or a V19 Runner; this target is only for deploying straight to ECS.</>}
+        {targetDirty && <span className="mt-1 block text-zinc-200">Unsaved changes below aren't used until you save them.</span>}
         {environment.tier === "prod" ? " Production stays blocked until the full promotion evidence is valid." : " Changes remain isolated from production."}
       </div>
       <div className="grid grid-cols-2 gap-3">
