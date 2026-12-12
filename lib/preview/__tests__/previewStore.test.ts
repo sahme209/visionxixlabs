@@ -69,6 +69,20 @@ describe("recording a visit", () => {
     expect(m.audit.mock.calls[0]![1].detailJson.pages).toEqual(["/", "/orders"]);
   });
 
+  it("keeps a phone-size look as phone and says so", async () => {
+    const result = await recordPreviewVisit({ organizationId: "org1", userId: "u1", body: body({ size: "phone" }) });
+    expect(m.create.mock.calls[0]![0].data).toMatchObject({ size: "phone" });
+    expect(result).toMatchObject({ ok: true, visit: { size: "phone" } });
+    expect(m.audit.mock.calls[0]![1].summary).toContain("staging.acme.com at phone size");
+  });
+
+  it("still records a phone-size look, without the size, before the size column exists", async () => {
+    m.create.mockRejectedValueOnce(new Error("The column `size` does not exist in the current database."));
+    const result = await recordPreviewVisit({ organizationId: "org1", userId: "u1", body: body({ size: "phone" }) });
+    expect(result).toMatchObject({ ok: true });
+    expect(m.create.mock.calls[1]![0].data).not.toHaveProperty("size");
+  });
+
   it("says so when the address serves a different commit than the one under review", async () => {
     m.approval.mockResolvedValue({ id: "apr1", environmentId: "env_stg", repositoryFullName: "acme/web", commitSha: OTHER });
     const result = await recordPreviewVisit({ organizationId: "org1", userId: "u1", body: body() });
