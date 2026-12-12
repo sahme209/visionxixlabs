@@ -30,7 +30,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      HOSTS: ${{ github.event_name == 'pull_request' && 'visionxixlabs.com' || inputs.hosts || 'next.visionxixlabs.com staging.visionxixlabs.com' }}
+      HOSTS: ${{ github.event_name == 'pull_request' && 'visionxixlabs.com' || inputs.hosts || vars.V19_SERVER_HEALTH_HOSTS || 'next.visionxixlabs.com staging.visionxixlabs.com' }}
     steps:
       - name: Check each site
         shell: bash
@@ -47,7 +47,7 @@ jobs:
             checked=$((checked + 1))
             code=000
             for attempt in 1 2 3; do
-              code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "https://$host/api/status") || true
+              code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 --location --max-redirs 2 --proto-redir =https "https://$host/api/status") || true
               [ "$code" = 200 ] && break
               sleep 20
             done

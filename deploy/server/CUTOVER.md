@@ -15,6 +15,7 @@ also needs a second approver in V19, and that approver is not the person who sta
 | The hidden copy has had **7 clean days**. | The "V19 server health" workflow is green for the whole week (every 30 minutes, `next.` and `staging.`). |
 | The server runs what main runs. | Release the newest green main commit to `server-staging`, then to `server-preview` (V19 app → Deployments → Deploy). |
 | The settings come from V19, not Vercel (recommended, not required). | The repository variable `V19_SERVER_SETTINGS_SOURCE` is `v19`, after a `compare` run showed nothing missing or different (see README). |
+| The server has its own AI key. | On Vercel the AI gateway signs in with Vercel's own short-lived token, which a server never gets. Each server release warns "AI_GATEWAY_API_KEY is not in the settings" when the key is missing; that warning must be gone (add the key to the website settings in Vercel or V19). |
 | The AWS account has headroom. | The account's $20/month spend limit pauses everything when reached, the website included. Before the switch, raise the limit (e.g. to $25) or confirm forecast spend is well under it. |
 
 **One day before (Claude, in Chrome on Samir's Mac):** at Website.com → DNS panel, set the TTL of
@@ -28,9 +29,14 @@ the root `A` record and the `www` `CNAME` to 300 seconds. Going back then takes 
 
    | Variable | Value |
    |---|---|
-   | `V19_SERVER_PRODUCTION_HOSTS` | `visionxixlabs.com, www.visionxixlabs.com, next.visionxixlabs.com` |
+   | `V19_SERVER_PRODUCTION_HOSTS` | `visionxixlabs.com` |
+   | `V19_SERVER_REDIRECT_HOSTS` | `www.visionxixlabs.com, next.visionxixlabs.com` |
    | `V19_SERVER_PRODUCTION_URL` | `https://visionxixlabs.com` |
    | `V19_SERVER_CRON_ENABLED` | `true` |
+   | `V19_SERVER_HEALTH_HOSTS` | `visionxixlabs.com www.visionxixlabs.com staging.visionxixlabs.com` |
+
+   `www.` and `next.` then answer with a permanent 308 redirect to `https://visionxixlabs.com`, the
+   same as Vercel does for `www.` today, so search engines and sign-in cookies see one address.
 
    From now on `server-preview` refuses. Only `server-production` deploys to the production slot.
 3. **Release to `server-production`** in the V19 app, with the commit staging already runs. The second
@@ -45,7 +51,8 @@ the root `A` record and the `www` `CNAME` to 300 seconds. Going back then takes 
    hosts `visionxixlabs.com www.visionxixlabs.com` to see the error, then restart Caddy on the server
    (`cd /opt/v19 && docker compose restart caddy`).
 6. **Switch website analytics** from Vercel Web Analytics to V19 Hosting's Analytics tab. The hosting
-   thread owns this step.
+   thread owns this step. Until it lands, Vercel's analytics script on the server posts to an address
+   only Vercel answers, so page views go uncounted but nothing breaks.
 
 ## Check
 
@@ -56,8 +63,9 @@ the root `A` record and the `www` `CNAME` to 300 seconds. Going back then takes 
 - A desktop download link answers (not 503).
 - The next run of a scheduled job shows up in the server's cron logs
   (`docker compose logs cron --tail 50`) and nowhere on Vercel.
-- Add `visionxixlabs.com www.visionxixlabs.com` to the default hosts in
-  `.github/workflows/v19-server-health.yml` in a small PR, so the 30-minute watch covers them.
+- `https://www.visionxixlabs.com/pricing` answers 308 to `https://visionxixlabs.com/pricing`.
+- The 30-minute health watch now checks the live addresses (`V19_SERVER_HEALTH_HOSTS`, step 2); it
+  follows the `www.` redirect and still checks that host's own certificate.
 
 ## Going back
 
@@ -65,9 +73,10 @@ DNS is the only switch visitors notice, so going back is the reverse of steps 4 
 
 1. Website.com: root `A` → `216.198.79.1` (Vercel) and `www` `CNAME` → Vercel's target again.
 2. Set `V19_SERVER_CRON_ENABLED` to `false` and turn Vercel's Cron Jobs back on.
-3. Set `V19_SERVER_PRODUCTION_HOSTS` back to `next.visionxixlabs.com` and
-   `V19_SERVER_PRODUCTION_URL` back to `https://next.visionxixlabs.com`. The next `server-staging`
-   or `server-production` release puts them on the server.
+3. Set `V19_SERVER_PRODUCTION_HOSTS` back to `next.visionxixlabs.com`, empty
+   `V19_SERVER_REDIRECT_HOSTS` and `V19_SERVER_HEALTH_HOSTS`, and set `V19_SERVER_PRODUCTION_URL` back
+   to `https://next.visionxixlabs.com`. The next `server-staging` or `server-production` release puts
+   them on the server and removes the redirects.
 
 Vercel stays fully deployed until the server has been the live site for 14 clean days. Only then:
 move Neon's billing from the Vercel Marketplace to Neon directly, and cancel Vercel (Samir's yes).
