@@ -60,3 +60,29 @@ it("says when V19 last confirmed a connection and that nothing needs the person"
   expect(await screen.findByText(/Checked 5 min ago/)).toBeTruthy();
   expect(screen.getByText(/Nothing needs you/)).toBeTruthy();
 });
+
+it("lists a connected server's tools and lets an admin switch one off at once", async () => {
+  const withTools = { ...linear, tools: [{ name: "list_issues", readOnly: true, rule: "on" }, { name: "delete_issue", readOnly: false, rule: "ask" }] };
+  fetchMock.mockImplementation((_url: string, init?: RequestInit) => init?.method === "POST" ? new Promise(() => {}) : reply({ ok: true, data: { connectors: [jira, withTools], custom: [], canManage: true } }));
+  render(createElement(AgentConnectorsPanel));
+  expect(await screen.findByText(/1 ask/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Show Linear details" }));
+  const tools = screen.getByRole("list", { name: "Linear tools" });
+  const del = within(tools).getByRole("radiogroup", { name: "delete_issue rule" });
+  expect(within(del).getByRole("radio", { name: "Ask" }).getAttribute("aria-checked")).toBe("true");
+  fireEvent.click(within(del).getByRole("radio", { name: "Off" }));
+  expect(within(del).getByRole("radio", { name: "Off" }).getAttribute("aria-checked")).toBe("true");
+  await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(true));
+  const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST")!;
+  expect(JSON.parse(post[1].body)).toEqual({ action: "tool_rule", serverId: "s1", tool: "delete_issue", rule: "off" });
+});
+
+it("shows members each tool's rule as text", async () => {
+  const withTools = { ...linear, tools: [{ name: "list_issues", readOnly: true, rule: "off" }] };
+  fetchMock.mockImplementation(() => reply({ ok: true, data: { connectors: [jira, withTools], custom: [], canManage: false } }));
+  render(createElement(AgentConnectorsPanel));
+  fireEvent.click(await screen.findByRole("button", { name: "Show Linear details" }));
+  const tools = screen.getByRole("list", { name: "Linear tools" });
+  expect(within(tools).queryByRole("radiogroup")).toBeNull();
+  expect(within(tools).getByText("Off")).toBeTruthy();
+});

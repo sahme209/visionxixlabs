@@ -7580,6 +7580,8 @@ model WorkspaceMcpServer {
   oauthStateHash   String?   @unique
   /// Tools the server marks read-only; "Reads only" mode runs only these without approval.
   readOnlyTools    String[]  @default([])
+  /// Approved tools an owner or admin set to "Ask": every call waits for a person, whatever the mode.
+  askTools         String[]  @default([])
   addedByUserId    String
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
@@ -8684,6 +8686,8 @@ model BatchRun {
   retryForDate     DateTime?
   /// Runs after other flows: the upstream run whose success started this run (trigger "upstream").
   triggeredByRunId String?
+  /// Run settings given at start that differ from the flow's defaults ({ NAME: value }); null = defaults.
+  params           Json?
   /// queued | running | succeeded | failed | cancelled
   status           String    @default("queued")
   requestedByUserId String?
@@ -8714,8 +8718,13 @@ model BatchTaskRun {
   runId          String
   flowId         String
   taskName       String
-  /// waiting | queued | running | succeeded | failed | upstream_failed | cancelled
+  /// waiting | queued | running | succeeded | failed | upstream_failed | cancelled | skipped
   status         String
+  /// The server this task must run on (its own, else the flow's), fixed when the run is created. Null on rows from
+  /// before tasks could name a server: those run on the flow's server.
+  targetServerId String?
+  /// Values the task handed to the tasks after it ({ name: value }, from `##v19-output name=value` lines).
+  outputs        Json?
   attempt        Int       @default(0)
   /// Not claimable before this time (retry delay).
   notBefore      DateTime?
@@ -8733,6 +8742,8 @@ model BatchTaskRun {
   @@unique([runId, taskName])
   @@index([organizationId, status, notBefore])
   @@index([serverId, status])
+  // A server asks for the queued tasks that are its own.
+  @@index([targetServerId, status])
   // The batch sweep reads running tasks whose lease expired.
   @@index([status, leaseExpiresAt])
 }
@@ -8753,11 +8764,64 @@ model WatchService {
   /// Minutes after a release goes live in which a failing verdict acts (notify or roll back).
   windowMinutes      Int      @default(30)
   rollbackUserId     String?
+  /// Outage alerts for this service stay quiet until then (planned work). Outages are still recorded.
   createdByUserId    String
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
   @@index([organizationId])
+}
+
+/// One stretch of a Watch check being down: opened once its newest runs failed the workspace's number of times
+/// in a row, closed by its first good run. Alerts (email, Slack, signed webhook) go out at both ends.
+model WatchOutage {
+  id             String    @id @default(cuid())
+  organizationId String
+  serviceId      String
+  checkId        String
+  /// As it was named then (the check may be renamed or deleted later).
+  checkName      String
+  /// The first failed run of the streak.
+  startedAt      DateTime
+  resolvedAt     DateTime?
+  /// timeout | connection_failed | unexpected_status | missing_text | blocked_address | invalid_url
+  failure        String?
+  statusCode     Int?
+  failedRuns     Int       @default(0)
+  /// The deployment live when it started.
+  executionId    String?
+  /// Where each alert went: "email:2", "slack", "webhook:failed", "muted", "resolved:slack", ...
+  delivered      String[]  @default([])
+  /// recovered | check_removed (closed without a good run because the check was deleted or paused)
+  closedBy       String?
+  createdAt      DateTime  @default(now())
+
+  @@index([organizationId, startedAt])
+  @@index([checkId, resolvedAt])
+  @@index([serviceId, startedAt])
+}
+
+/// Where V19 Watch sends outage alerts for a workspace. Slack and webhook values are sealed like V19 Secrets.
+/// A service whose outage alerts are quiet until a time (planned work). Its own table, so Watch keeps running before the migration.
+model WatchAlertMute {
+  serviceId      String   @id
+  organizationId String
+  until          DateTime
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId])
+}
+
+model WatchAlertSettings {
+  organizationId String   @id
+  /// Email the workspace's owners and admins.
+  email          Boolean  @default(true)
+  slackUrl       String?
+  webhookUrl     String?
+  webhookSecret  String?
+  /// Failed runs in a row before a check counts as down (1 to 5).
+  afterFailures  Int      @default(2)
+  updatedAt      DateTime @updatedAt
 }
 
 /// Live truth: the version address of a V19 Watch service, which says which commit the running service serves.

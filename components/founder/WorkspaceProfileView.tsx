@@ -25,7 +25,7 @@ function Card({ id, title, children }: { id: string; title: string; children: Re
 
 /** Everything the founder needs about one workspace, in one place. */
 /** `features` undefined leaves the card out; null says the records could not be read. */
-export function WorkspaceProfileView({ p, features, now = new Date() }: { p: WorkspaceProfile; features?: WorkspaceFeatures | null; now?: Date }) {
+export function WorkspaceProfileView({ p, features, notes, now = new Date() }: { p: WorkspaceProfile; features?: WorkspaceFeatures | null; notes?: React.ReactNode; now?: Date }) {
   const h = p.health;
   const action = nextBestAction(p, now, features);
   const timeline = accountTimeline(p);
@@ -39,6 +39,8 @@ export function WorkspaceProfileView({ p, features, now = new Date() }: { p: Wor
       </div>
 
       <NextActionCard a={action} />
+
+      {notes}
 
       <div className="grid gap-5 xl:grid-cols-2">
         <Card id="plan-heading" title="Plan and money">

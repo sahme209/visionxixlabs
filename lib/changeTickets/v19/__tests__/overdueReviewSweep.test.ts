@@ -41,7 +41,7 @@ it("reminds the requester and who can write it once, recording before sending", 
   m.tickets.mockResolvedValueOnce([ticket()]);
   m.users.mockResolvedValueOnce([{ id: "req", email: "req@acme.test" }, { id: "admin1", email: "admin@acme.test" }]);
   const send = vi.fn(async () => true);
-  expect(await sweepTickets(now, send)).toEqual({ closed: 0, reminded: 1, deferredWorkspaces: 0 });
+  expect(await sweepTickets(now, send)).toEqual({ closed: 0, reminded: 1, nudged: 0, deferredWorkspaces: 0 });
   expect(m.users).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: { in: ["req", "admin1"] } }) }));
   expect(m.append).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ kind: "change_ticket.review_reminded", subjectId: "t1" }));
   expect(m.append.mock.invocationCallOrder[0]).toBeLessThan((send.mock.invocationCallOrder as number[])[0]);
@@ -68,10 +68,10 @@ it("sends nothing when the reminder can't be recorded, and never fails the sweep
   m.tickets.mockResolvedValueOnce([ticket()]);
   m.users.mockResolvedValueOnce([{ id: "req", email: "req@acme.test" }]);
   m.append.mockResolvedValueOnce(false);
-  expect(await sweepTickets(now, send)).toEqual({ closed: 0, reminded: 0, deferredWorkspaces: 0 });
+  expect(await sweepTickets(now, send)).toEqual({ closed: 0, reminded: 0, nudged: 0, deferredWorkspaces: 0 });
   expect(send).not.toHaveBeenCalled();
   m.tickets.mockRejectedValueOnce(Object.assign(new Error("relation does not exist"), { code: "P2022" }));
-  expect(await sweepTickets(now, send)).toEqual({ closed: 0, reminded: 0, deferredWorkspaces: 0 });
+  expect(await sweepTickets(now, send)).toEqual({ closed: 0, reminded: 0, nudged: 0, deferredWorkspaces: 0 });
 });
 
 it("still reminds other workspaces when one workspace's deploys can't be read", async () => {
