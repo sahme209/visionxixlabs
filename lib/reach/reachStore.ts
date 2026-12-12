@@ -90,6 +90,7 @@ export async function listReachForEvidence(organizationId: string, approvalIds: 
       dependencies: depsLine(data),
       workflows: workflowsLine(data),
       dockerfiles: dockerfilesLine(data),
+      terraform: terraformLine(data),
     };
   });
 }
@@ -126,6 +127,14 @@ function dockerfilesLine(data: Partial<ReachData> | null): string | null {
   if (!df || typeof df.verdict !== "string") return null;
   const rules = [...new Set((Array.isArray(df.findings) ? df.findings : []).map((f) => f.rule))];
   return `${df.verdict}${rules.length ? `: ${rules.join(", ")}` : ""}`;
+}
+
+/** "look: open-to-world, module-unpinned" from a recorded snapshot's Terraform change review, or null. */
+function terraformLine(data: Partial<ReachData> | null): string | null {
+  const tf = data?.code?.state === "read" ? data.code.terraform : undefined;
+  if (!tf || typeof tf.verdict !== "string") return null;
+  const rules = [...new Set((Array.isArray(tf.findings) ? tf.findings : []).map((f) => f.rule))];
+  return `${tf.verdict}${rules.length ? `: ${rules.join(", ")}` : ""}`;
 }
 
 /** Records the reach once the decision's response has been sent, so the decision never waits on GitHub. */

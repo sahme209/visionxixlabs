@@ -858,15 +858,16 @@ class VisionXIXLabs:
         To read flag values in an app, use OpenFeature with an OFREP provider. Scope: flags:read."""
         return self._get("/api/v1/flags")
 
-    def request_flag_change(self, flag_key: str, environment: str, enabled: bool, reason: str, on_variant: Optional[str] = None, off_variant: Optional[str] = None, steps: Optional[List[int]] = None, step_minutes: Optional[int] = None, auto_revert: Optional[bool] = None, scheduled_for: Optional[str] = None) -> Dict[str, Any]:
+    def request_flag_change(self, flag_key: str, environment: str, enabled: bool, reason: str, on_variant: Optional[str] = None, off_variant: Optional[str] = None, steps: Optional[List[int]] = None, step_minutes: Optional[int] = None, auto_revert: Optional[bool] = None, scheduled_for: Optional[str] = None, idempotency_key: Optional[str] = None) -> Dict[str, Any]:
         """POST /api/v1/flags/flips — ask to change what a V19 flag serves in one environment, as the key's owner.
         Each step (e.g. steps=[10, 50, 100]) passes the environment's freezes, change window, approvals and staged
-        rollout; one approval covers every step. Scope: flags:flip."""
+        rollout; one approval covers every step. Scope: flags:flip. Pass ``idempotency_key`` so a retried request
+        returns the first answer instead of asking twice."""
         body: Dict[str, Any] = {"flagKey": flag_key, "environment": environment, "enabled": enabled, "reason": reason}
         for k, v in (("onVariant", on_variant), ("offVariant", off_variant), ("steps", steps), ("stepMinutes", step_minutes), ("autoRevert", auto_revert), ("scheduledFor", scheduled_for)):
             if v is not None:
                 body[k] = v
-        return self._post("/api/v1/flags/flips", body)
+        return self._execute("POST", "/api/v1/flags/flips", body, {"Idempotency-Key": idempotency_key} if idempotency_key else None)
 
     def report_flag_health(self, environment: str, verdict: str, reasons: Optional[List[str]] = None, flag_keys: Optional[List[str]] = None) -> Dict[str, Any]:
         """POST /api/v1/flags/signals — report release health ("healthy", "degraded" or "unhealthy"). "unhealthy"

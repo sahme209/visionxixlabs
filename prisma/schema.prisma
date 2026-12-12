@@ -3976,6 +3976,8 @@ model RunnerDeployTarget {
   serverIds          String[] @default([])
   /// Rolling window (lib/runnerDeploy/rolloutKernel.ts): null = all at once, "1".."20" servers or "10%".."100%".
   rolloutWindow      String?
+  /// Guided failure (lib/runnerDeploy/guidedFailure.ts): null = stop at the first failure, "ask" = pause and ask a person.
+  onFailure          String?
   createdByUserId    String?
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
@@ -4019,6 +4021,16 @@ model RunnerDeployJob {
   reason            String?
   failedStep        String?
   cancelRequested   Boolean   @default(false)
+  /// The target's failure setting when the deploy started: null = stop, "ask" = pause for a person (guidedFailure.ts).
+  onFailure         String?
+  /// A person's answer to a pause: "skip" (go on without this server) or "stop". A retry re-queues the job instead.
+  decision          String?
+  decidedByUserId   String?
+  decidedAt         DateTime?
+  /// 1 for the first run on this server; a retry adds one (at most 3).
+  attempt           Int       @default(1)
+  /// Earlier attempts on this server, oldest first: status, reason, failed step, exit code, when, the end of the log.
+  attempts          Json?
   triggeredByUserId String?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
