@@ -4,8 +4,11 @@
  * read it as is.
  */
 import { runnerDeployReasonLabel } from "./runnerDeployKernel";
+import { ROLLOUT_HELD, ROLLOUT_STOPPED_REASON, rolloutSentence } from "./rolloutKernel";
 
 export type DeployStepView = { name: string; status: string };
+/** One server of a rollout to several servers: its own job, batch and steps. */
+export type DeployServerView = { jobId: string; serverId: string; serverName: string | null; batch: number; status: string; reason: string | null; failedStep: string | null; steps: DeployStepView[] };
 export type DeployRowInput = {
   id: string;
   repository: string;
@@ -19,6 +22,8 @@ export type DeployRowInput = {
   finishedAt: string | null;
   durationMs: number | null;
   steps: DeployStepView[];
+  /** Set only for a rollout to more than one server. `id`, `steps` and `failedStep` are then the server to look at. */
+  servers?: DeployServerView[];
 };
 
 export type DeployNextAction =
@@ -53,6 +58,10 @@ const short = (sha: string) => sha.slice(0, 7);
 export function deployHeadline(row: DeployRowInput): string {
   const where = row.environmentName ? ` to ${row.environmentName}` : "";
   const what = row.rollbackOf ? `Rollback of ${row.repository}${where}` : `${row.repository} ${short(row.commitSha)}${where}`;
+  if (row.servers && row.servers.length > 1) {
+    const sentence = rolloutSentence(row.servers);
+    return `${what}: ${sentence.charAt(0).toLowerCase()}${sentence.slice(1)}`;
+  }
   const current = row.steps.find((s) => s.status === "running");
   switch (row.status) {
     case "queued": return `${what} is waiting for the runner to pick it up.`;
@@ -72,7 +81,10 @@ export function deployHeadline(row: DeployRowInput): string {
 export function deployNextAction(row: DeployRowInput): DeployNextAction {
   if (LIVE.has(row.status)) return { kind: "watch", label: "Watch the log" };
   if (row.status === "cancelled" && row.reason === "no_runner_available") return { kind: "add_runner", label: "Check the server", href: "/control/runners#servers" };
-  if (WENT_WRONG.has(row.status) || (row.status === "cancelled" && row.reason === "runner_stopped_reporting")) return { kind: "why_failed", label: row.failedStep ? `See why “${row.failedStep}” failed` : "See what happened" };
+  if (WENT_WRONG.has(row.status) || (row.status === "cancelled" && row.reason === "runner_stopped_reporting")) {
+    const on = row.servers && row.servers.length > 1 ? row.servers.find((s) => s.jobId === row.id)?.serverName : null;
+    return { kind: "why_failed", label: row.failedStep ? `See why “${row.failedStep}” failed${on ? ` on ${on}` : ""}` : on ? `See what happened on ${on}` : "See what happened" };
+  }
   return { kind: "log", label: "Log" };
 }
 
@@ -112,4 +124,28 @@ export function failedStepLine(log: string, failedStep: string | null): number {
   if (!failedStep) return -1;
   const lines = log.split("\n");
   return lines.findIndex((line) => line.includes(failedStep));
+}
+
+export type ServerTone = "done" | "now" | "failed" | "untouched" | "waiting";
+
+/** How one server of a rollout stands, in one word a person can act on. */
+export function serverTone(server: Pick<DeployServerView, "status" | "reason">): ServerTone {
+  if (server.status === "succeeded") return "done";
+  if (server.status === "running") return "now";
+  if (server.status === "cancelled" && server.reason === ROLLOUT_STOPPED_REASON) return "untouched";
+  if (server.status === "failed" || server.status === "timed_out" || server.status === "cancelled") return "failed";
+  return "waiting";
+}
+
+const SERVER_WORD: Record<ServerTone, string> = { done: "done", now: "running now", failed: "stopped here", untouched: "not touched", waiting: "waiting" };
+
+/** The rollout's servers by batch, in order, each with its word: where it is, where it stopped, what was never touched. */
+export function rolloutBatchViews(servers: readonly DeployServerView[]): Array<{ batch: number; servers: Array<DeployServerView & { tone: ServerTone; word: string; name: string }> }> {
+  const batches = new Map<number, Array<DeployServerView & { tone: ServerTone; word: string; name: string }>>();
+  for (const server of servers) {
+    const tone = serverTone(server);
+    const word = tone === "waiting" ? (server.status === ROLLOUT_HELD ? "waits for the batch before it" : "waiting for its runner") : tone === "failed" && server.failedStep ? `“${server.failedStep}” failed` : SERVER_WORD[tone];
+    batches.set(server.batch, [...(batches.get(server.batch) ?? []), { ...server, tone, word, name: server.serverName ?? "A server" }]);
+  }
+  return [...batches.entries()].sort((a, b) => a[0] - b[0]).map(([batch, list]) => ({ batch, servers: list }));
 }

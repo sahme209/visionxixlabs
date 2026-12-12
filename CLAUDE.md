@@ -43,6 +43,8 @@ Deploy steps run in the same container as test jobs, but with the named secrets.
 
 Keep in sync: `docs/product/runner-deploys.md`, `/docs/runners#deploys`, demo step `18r4`, `lib/runnerDeploy/__tests__` and `app/api/desktop/environments/runner-targets/__tests__`.
 
+Rolling deploys (December 10): a target can name up to 20 ordered servers and a rolling window (all, a count, or N%, `lib/runnerDeploy/rolloutKernel.ts`); one job per server per execution (`held` until its batch), each batch must succeed before the next, a failure or Stop cancels the rest as `rollout_stopped` and lists them as not touched; steps get `V19_SERVER|SERVERS|BATCH`; stored pipelines are re-read with `readStoredPipeline` (no file limits). Migration `20261209130000_runner_deploy_rollouts` must be applied to production with the deploy.
+
 Migration `20261209100000_runner_deploys` must be applied to production with the deploy. Without it, other deploys and test jobs keep working, because a missing table (P2021) means no runner target and no runner deploy, but runner targets can't be saved.
 
 ## V19 Watch — V19 Hosting checks with no setup — December 12, 2026
