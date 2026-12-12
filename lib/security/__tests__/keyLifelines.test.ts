@@ -10,6 +10,17 @@ const at = (days: number) => new Date(now.getTime() + days * DAY).toISOString();
 const key = (id: string, made: number, ends: number | null, extra: Partial<KlKey> = {}): KlKey => ({ id, name: id, prefix: `vxl_${id}`, scopes: ["governance:request"], createdAt: at(made), expiresAt: ends === null ? null : at(ends), revokedAt: null, lastUsedAt: at(-1), ...extra });
 
 describe("key lifelines", () => {
+  it("flags a rotated key whose old secret is still being used, urgent in its last day", () => {
+    const used = key("old", -60, 3, { rotatedAt: at(-2), lastUsedAt: at(-0.5) });
+    const last = key("last", -60, 0.5, { rotatedAt: at(-6), lastUsedAt: at(-1) });
+    const quiet = key("quiet", -60, 3, { rotatedAt: at(-2), lastUsedAt: at(-3) });
+    const needs = keyNeeds([used, quiet, last], now, "UTC");
+    expect(needs.map((n) => [n.kind, n.keyId, n.tone])).toEqual([["swap", "last", "bad"], ["swap", "old", "wait"]]);
+    expect(needs[1].title).toBe("old was rotated, but the old secret was used today");
+    expect(needs[1].detail).toContain("Put the new secret wherever this key is used, then revoke the old one.");
+    expect(buildKeyLifelines({ keys: [used], now, width: 900, timeZone: "UTC" }).sub).toBe("old was rotated, but the old secret was used today. That's the only thing that needs you.");
+  });
+
   it("is calm when every key is used and none stops within two weeks", () => {
     const scene = buildKeyLifelines({ keys: [key("ci", -10, 50)], now, width: 900 });
     expect(scene.needs).toEqual([]);

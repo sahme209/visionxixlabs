@@ -243,7 +243,7 @@ function ServiceCard({ s, data, onChanged, now }: { s: Service; data: Data; onCh
 
       {s.checks.length > 0 && <ul className="mt-3 divide-y divide-white/5 text-xs">{s.checks.map((c) => <CheckRow key={c.id} c={c} s={s} data={data} now={now} onEdit={() => setCheckForm(c)} onChanged={onChanged} />)}</ul>}
       {checkForm && <CheckForm service={s} check={checkForm === "new" ? null : checkForm} onDone={(m) => { setCheckForm(null); if (m) onChanged(m); }} />}
-      <MetricChecks serviceId={s.id} checks={s.metricChecks} canManage={data.canManage && !editing} onChanged={onChanged} />
+      <MetricChecks serviceId={s.id} checks={s.metricChecks} hostingLinked={!!s.hostingAppId} canManage={data.canManage && !editing} onChanged={onChanged} />
 
       {data.canManage && !editing && (
         <div className="mt-3 flex flex-wrap gap-3 text-xs text-zinc-400">
