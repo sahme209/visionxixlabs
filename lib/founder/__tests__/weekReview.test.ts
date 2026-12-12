@@ -51,3 +51,19 @@ describe("accounts reached", () => {
     expect(w.rows.find((r) => r.key === "accountsReached")).toMatchObject({ tone: "good", group: "Customers", changePct: 200 });
   });
 });
+
+describe("weekReview notes line", () => {
+  it("says how many recent notes were followed by the account coming back or paying", () => {
+    expect(weekReview(zero, zero, now, { notes: 5, worked: 2 }).highlights).toEqual(["2 of the 5 accounts you reached in the last 30 days came back, paid or stopped cancelling since your note."]);
+    expect(weekReview(zero, zero, now, { notes: 4, worked: 0 }).highlights).toEqual(["None of the 4 accounts you reached in the last 30 days has come back, paid or stopped cancelling yet."]);
+    expect(weekReview(zero, zero, now, { notes: 1, worked: 0 }).highlights).toEqual(["The account you reached in the last 30 days has not come back, paid or stopped cancelling yet."]);
+    expect(weekReview(zero, zero, now, { notes: 1, worked: 1 }).highlights).toEqual(["The account you reached in the last 30 days came back, paid or stopped cancelling since your note."]);
+  });
+
+  it("says nothing when there were no notes or they could not be read", () => {
+    const quiet = ["A quiet week: no new paying workspaces, sign-ups, escalations or incidents."];
+    expect(weekReview(zero, zero, now, { notes: 0, worked: 0 }).highlights).toEqual(quiet);
+    expect(weekReview(zero, zero, now, null).highlights).toEqual(quiet);
+    expect(weekReview(zero, zero, now).highlights).toEqual(quiet);
+  });
+});
