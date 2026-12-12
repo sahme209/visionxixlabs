@@ -9876,3 +9876,17 @@ model KubeRenderedManifest {
   @@unique([organizationId, repository, commit, source])
   @@index([organizationId, createdAt])
 }
+
+/// A named workspace identity that owns API keys (lib/iam/serviceAccounts.ts). Its User row has a
+/// reserved .invalid address, no password and no sign-in; its OrgMembership holds the role.
+model WorkspaceServiceAccount {
+  id             String    @id
+  organizationId String
+  name           String
+  userId         String    @unique
+  createdBy      String
+  createdAt      DateTime  @default(now())
+  disabledAt     DateTime?
+
+  @@index([organizationId, disabledAt])
+}
