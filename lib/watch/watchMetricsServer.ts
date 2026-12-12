@@ -12,10 +12,12 @@ import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEve
 import { canaryStatsOf } from "@/lib/hosting/hostingCanary";
 import { DatadogReadClient, type DatadogSite } from "@/lib/integrations/datadog/datadogReadClient";
 import { PrometheusReadClient } from "@/lib/integrations/prometheus/prometheusReadClient";
+import { NewRelicReadClient } from "@/lib/integrations/newrelic/newRelicReadClient";
+import { DynatraceReadClient } from "@/lib/integrations/dynatrace/dynatraceReadClient";
 import { readCloudWatchLogCounts, readCloudWatchMetric } from "@/lib/integrations/cloudalarms/cloudAlarmsReadClient";
 import { loadSignalConnection } from "@/lib/integrations/signals/signalConnection";
 import {
-  canaryMetricProblem, compareMetric, hostingMinuteSeries, HOSTING_CHECK_PRESETS, type HostingQuery, LOG_INGEST_LAG_MINUTES, compareWindows, latestPerCheck, measuredWindows, MAX_METRIC_CHECKS_PER_SERVICE, METRIC_CONNECTION, metricCheckDue, metricErrorCode, minuteCounts, parseLogsInsightsCheck, unreadableMetric, validateMetricCheck,
+  canaryMetricProblem, compareMetric, hostingMinuteSeries, HOSTING_CHECK_PRESETS, type HostingQuery, LOG_INGEST_LAG_MINUTES, compareWindows, latestPerCheck, measuredWindows, MAX_METRIC_CHECKS_PER_SERVICE, METRIC_CONNECTION, metricCheckDue, metricErrorCode, minuteCounts, parseLogsInsightsCheck, parseNrqlCheck, unreadableMetric, validateMetricCheck,
   type MetricComparison, type MetricProvider, type MetricSubject, type MetricVerdict, type TimeWindow,
 } from "@/lib/watch/metricVerification";
 import type { MetricLine } from "@/lib/watch/watchKernel";
@@ -55,6 +57,12 @@ export const queryMetricSeries: MetricQuery = async ({ organizationId, provider,
     return minuteCounts(await readCloudWatchLogCounts({ organizationId, region: c.settings.region, roleArn: c.settings.roleArn, ...parsed, from, to, now }), counted);
   }
   if (provider === "prometheus") return new PrometheusReadClient(c.settings.baseUrl, { token: c.secret.token, user: c.settings.user }).queryRange(query, from, to);
+  if (provider === "newrelic") {
+    const parsed = parseNrqlCheck(query);
+    if (!parsed) throw new Error("newrelic_query_invalid");
+    return new NewRelicReadClient(c.secret.apiKey, c.settings.region === "eu" ? "eu" : "us").nrqlSeries(parsed.accountId, parsed.nrql, from, to);
+  }
+  if (provider === "dynatrace") return new DynatraceReadClient(c.settings.baseUrl, c.secret.token).metricSeries(query, from, to);
   if (provider === "datadog") return new DatadogReadClient(c.settings.site as DatadogSite, c.secret.apiKey, c.secret.appKey).querySeries(query, from, to);
   return readCloudWatchMetric({ organizationId, region: c.settings.region, roleArn: c.settings.roleArn, query, from, to, now });
 };
