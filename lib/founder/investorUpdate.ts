@@ -118,6 +118,7 @@ export function investorUpdate(o: BusinessOverview, ops: FounderOperations | nul
     lines.push(`## Growing`);
     if (g.rising.workspaces) lines.push(`- ${num(g.rising.workspaces)} paying workspace${g.rising.workspaces === 1 ? "" : "s"} at least doubled ${g.rising.workspaces === 1 ? "its" : "their"} use over the last 4 weeks`);
     if (g.free.workspaces) lines.push(`- ${num(g.free.workspaces)} free workspace${g.free.workspaces === 1 ? " is" : "s are"} in steady weekly use without paying yet; these are this month's upgrade conversations`);
+    if (g.leadingFeature) lines.push(`- ${g.leadingFeature.label} is the most used feature for ${num(g.leadingFeature.workspaces)} of the ${num(g.leadingFeature.of)} growing workspaces with feature use recorded`);
     lines.push(``);
   }
 

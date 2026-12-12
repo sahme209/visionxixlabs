@@ -47,12 +47,19 @@ describe("investorUpdate", () => {
     expect(u.body).not.toContain("1 workspace set to cancel");
     expect(u.body).toContain("## Growing\n- 1 paying workspace at least doubled its use over the last 4 weeks\n- 4 free workspaces are in steady weekly use without paying yet");
   });
+  it("names the feature most growing workspaces lean on, when one is shared", () => {
+    const u = investorUpdate(overview, ops, now, {
+      grow: { rising: { workspaces: 1, paid12mCents: 9_000, top: [] }, free: { workspaces: 4, top: [] }, headline: "", leadingFeature: { label: "V19 Flags", workspaces: 3, of: 4 } },
+    });
+    expect(u.body).toContain("- 4 free workspaces are in steady weekly use without paying yet; these are this month's upgrade conversations\n- V19 Flags is the most used feature for 3 of the 4 growing workspaces with feature use recorded\n");
+  });
   it("says nothing unusual when accounts show no sign and leaves Growing out when there is no growth", () => {
     const u = investorUpdate(overview, ops, now, {
       atRisk: { payingCents: 100_000, atRiskCents: 0, sharePct: 0, groups: [], largest: [], headline: "", featuresRead: true },
       grow: { rising: { workspaces: 0, paid12mCents: 0, top: [] }, free: { workspaces: 0, top: [] }, headline: "" },
     });
     expect(u.body).not.toContain("## Growing");
+    expect(u.body).not.toContain("most used feature");
     expect(u.body).not.toContain("sign of leaving");
     expect(u.body).not.toContain("a year ago");
   });
