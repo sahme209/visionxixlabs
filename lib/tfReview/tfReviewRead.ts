@@ -6,6 +6,7 @@ import "server-only";
  * fetched is passed on as unreadable so the review says "not checked" instead of guessing.
  */
 import { TF_MAX_BYTES, TF_MAX_FILES, isTerraformPath, reviewTerraform, type TfInputFile, type TfReviewReport } from "./tfReviewKernel";
+import type { ReviewFileReader } from "@/lib/reach/reviewFiles";
 
 export interface TfChangedFile { path: string; status?: string | null; previousPath?: string | null }
 
@@ -30,14 +31,15 @@ async function fileAt(token: string, owner: string, repo: string, path: string, 
 }
 
 /** Null when the change touches no Terraform file. */
-export async function readTerraformReview(input: { token: string; owner: string; repo: string; base: string; head: string; files: readonly TfChangedFile[]; tags: readonly string[] }): Promise<TfReviewReport | null> {
+export async function readTerraformReview(input: { token: string; owner: string; repo: string; base: string; head: string; files: readonly TfChangedFile[]; tags: readonly string[]; readFile?: ReviewFileReader }): Promise<TfReviewReport | null> {
+  const at = (path: string, ref: string) => input.readFile ? input.readFile(path, ref, TF_MAX_BYTES) : fileAt(input.token, input.owner, input.repo, path, ref);
   const candidates = input.files.filter((f) => isTerraformPath(f.path) || (f.previousPath != null && isTerraformPath(f.previousPath))).sort((a, b) => a.path.localeCompare(b.path));
   if (!candidates.length) return null;
   const fetched: TfInputFile[] = await Promise.all(candidates.slice(0, TF_MAX_FILES).map(async (f): Promise<TfInputFile> => {
     const leaves = !isTerraformPath(f.path);
     const [before, after] = await Promise.all([
-      f.status === "added" ? Promise.resolve({ text: null }) : fileAt(input.token, input.owner, input.repo, f.previousPath ?? f.path, input.base),
-      f.status === "removed" || leaves ? Promise.resolve({ text: null }) : fileAt(input.token, input.owner, input.repo, f.path, input.head),
+      f.status === "added" ? Promise.resolve({ text: null }) : at(f.previousPath ?? f.path, input.base),
+      f.status === "removed" || leaves ? Promise.resolve({ text: null }) : at(f.path, input.head),
     ]);
     const path = leaves ? f.previousPath as string : f.path;
     if ("error" in before) return { path, before: null, after: null, unreadable: before.error };

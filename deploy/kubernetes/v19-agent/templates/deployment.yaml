@@ -13,7 +13,7 @@ spec:
     metadata:
       labels: {{- include "v19agent.labels" . | nindent 8 }}
       annotations:
-        checksum/script: {{ .Files.Get "files/agent.mjs" | sha256sum }}
+        checksum/script: {{ printf "%s%s" (.Files.Get "files/agent.mjs") (.Files.Get "files/admission.mjs") | sha256sum }}
     spec:
       serviceAccountName: {{ include "v19agent.name" . }}
       securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, seccompProfile: { type: RuntimeDefault } }
@@ -27,12 +27,26 @@ spec:
             - { name: V19_CLUSTER, value: {{ .Values.clusterName | quote }} }
             - { name: V19_ENVIRONMENT, value: {{ .Values.environment | quote }} }
             - { name: V19_NAMESPACES, value: {{ join "," .Values.namespaces | quote }} }
+            - { name: V19_ADMISSION, value: {{ ternary .Values.admission.mode "off" .Values.admission.enabled | quote }} }
+            - { name: V19_ADMISSION_WHEN_UNKNOWN, value: {{ .Values.admission.whenUnknown | quote }} }
+            - { name: V19_ADMISSION_EXEMPT, value: {{ join "," .Values.admission.exemptUsers | quote }} }
             - name: V19_API_KEY
               valueFrom: { secretKeyRef: { name: {{ .Values.existingSecret }}, key: {{ .Values.existingSecretKey }} } }
           securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
           resources: {{- toYaml .Values.resources | nindent 12 }}
           volumeMounts:
             - { name: script, mountPath: /v19, readOnly: true }
+            {{- if .Values.admission.enabled }}
+            - { name: tls, mountPath: /v19-tls, readOnly: true }
+            {{- end }}
+          {{- if .Values.admission.enabled }}
+          ports:
+            - { name: admission, containerPort: 8443 }
+          {{- end }}
       volumes:
         - name: script
           configMap: { name: v19-agent-script }
+        {{- if .Values.admission.enabled }}
+        - name: tls
+          secret: { secretName: {{ include "v19agent.name" . }}-admission-tls }
+        {{- end }}

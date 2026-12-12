@@ -20,7 +20,9 @@ export function needsYouBadges(view: CustomerView, counts?: NeedsYouCounts): Nee
     label: plural(counts.approvals, "approval waiting on you", "approvals waiting on you"), intent: { view, filter: "approvals_waiting" } });
   // Decisions other V19 services wait on, each where it is decided.
   const decisions = (queue: string) => counts.items.filter(item => item.kind === "decision" && item.queue === queue).length;
-  const tickets = decisions("change_ticket"), batch = decisions("batch"), access = decisions("access");
+  const tickets = decisions("change_ticket"), batch = decisions("batch"), access = decisions("access"), pauses = decisions("release_pause");
+  if (view === "deployment-requests" && pauses) badges.push({ key: "release_pauses", count: pauses, tone: "amber",
+    label: plural(pauses, "release paused until you continue or stop it", "releases paused until you continue or stop them"), intent: { view, filter: "approvals_waiting" } });
   if (view === "deployment-requests" && tickets) badges.push({ key: "change_tickets", count: tickets, tone: "amber",
     label: plural(tickets, "change ticket waiting for your approval", "change tickets waiting for your approval"), intent: { view, filter: "change_requests" } });
   if (view === "airflow-automation" && batch) badges.push({ key: "batch", count: batch, tone: "amber",

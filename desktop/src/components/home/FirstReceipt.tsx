@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { desktopClient } from "../../lib/desktopClient";
 import { EvidencePackButton } from "../EvidencePackDownload";
 import { EVIDENCE_PACK_CONTENTS, showFirstReceipt, type FirstDeploy } from "../../../../lib/onboarding/firstReceipt";
+import { timeToFirstDeployLine } from "../../../../lib/onboarding/timeToFirstDeploy";
 import { deploymentOutcomeLabel } from "../../../../lib/releaseops/deploymentOutcomeLabel";
 
 /** The list endpoint returns the newest 20 deploys; a full page means the first one may be older. */
@@ -16,8 +17,11 @@ export async function readFirstDeploy(): Promise<FirstDeploy | null> {
   if (!runs.ok || runs.data.executions.length >= PAGE) return null;
   const first = [...runs.data.executions].filter(r => r.sourceCommitSha).sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
   if (!first) return null;
+  // Read only once there is a first deploy to put a time on. Unknown means no time is shown.
+  const setup = await Promise.resolve().then(() => desktopClient.setupProgress()).catch(() => null);
   const env = envs?.ok ? envs.data.environments.find(e => e.id === first.environmentId)?.name ?? null : null;
-  return { repository: first.repositoryFullName, commit: first.sourceCommitSha, environment: env, outcome: deploymentOutcomeLabel(first.status, first.conclusion).label, at: first.createdAt };
+  return { repository: first.repositoryFullName, commit: first.sourceCommitSha, environment: env, outcome: deploymentOutcomeLabel(first.status, first.conclusion).label, at: first.createdAt,
+    signedUpAt: setup?.ok && typeof setup.data?.signedUpAt === "string" ? setup.data.signedUpAt : null };
 }
 
 /** Home: the first governed deploy and a one-click download of its receipt, for two weeks after it. */
@@ -30,12 +34,14 @@ export function FirstReceipt({ active = true, read = readFirstDeploy, now = () =
     return () => { live = false; };
   }, [active, read]);
   if (!showFirstReceipt(deploy, now())) return null;
+  const took = timeToFirstDeployLine(deploy.signedUpAt, deploy.at);
   return <section aria-labelledby="home-first-receipt" className="studio-home-setup">
     <div className="studio-home-setup-heading">
       <div>
         <p className="studio-home-first-receipt-kicker">Your first governed deploy</p>
         <h2 id="home-first-receipt">{deploy.repository}{deploy.environment ? ` to ${deploy.environment}` : ""}</h2>
         <p className="font-mono">{deploy.commit!.slice(0, 12)} · {deploy.outcome}</p>
+        {took && <p>{took}</p>}
       </div>
       <EvidencePackButton repository={deploy.repository} commit={deploy.commit} />
     </div>

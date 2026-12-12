@@ -1,0 +1,55 @@
+{{- if .Values.admission.enabled }}
+{{- if not .Values.admission.namespaces }}{{ fail "admission.namespaces: name the namespaces the guard protects" }}{{ end }}
+{{- if not (has .Values.admission.mode (list "warn" "enforce")) }}{{ fail "admission.mode must be warn or enforce" }}{{ end }}
+{{- $name := printf "%s-admission" (include "v19agent.name" .) }}
+{{- $svc := printf "%s.%s.svc" $name .Release.Namespace }}
+{{- $ca := genCA "v19-admission-ca" 3650 }}
+{{- $cert := genSignedCert $svc nil (list $svc (printf "%s.%s" $name .Release.Namespace)) 3650 $ca }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "v19agent.name" . }}-admission-tls
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "v19agent.labels" . | nindent 4 }}
+type: kubernetes.io/tls
+data:
+  tls.crt: {{ $cert.Cert | b64enc }}
+  tls.key: {{ $cert.Key | b64enc }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "v19agent.labels" . | nindent 4 }}
+spec:
+  selector: { app.kubernetes.io/name: v19-agent, app.kubernetes.io/instance: {{ .Release.Name }} }
+  ports:
+    - { port: 443, targetPort: admission }
+---
+# The API server asks the agent before creating or changing a workload in a guarded namespace.
+# failurePolicy Ignore: if the agent is down, the cluster keeps working (the agent's own whenUnknown applies only
+# while it answers). Say so to whoever relies on it.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: {{ $name }}-{{ .Release.Namespace }}
+  labels: {{- include "v19agent.labels" . | nindent 4 }}
+webhooks:
+  - name: workloads.admission.v19.visionxixlabs.com
+    admissionReviewVersions: ["v1"]
+    sideEffects: None
+    failurePolicy: Ignore
+    timeoutSeconds: 5
+    clientConfig:
+      service: { name: {{ $name }}, namespace: {{ .Release.Namespace }}, path: /validate }
+      caBundle: {{ $ca.Cert | b64enc }}
+    namespaceSelector:
+      matchExpressions:
+        - { key: kubernetes.io/metadata.name, operator: In, values: {{ toJson .Values.admission.namespaces }} }
+    rules:
+      - { apiGroups: ["apps"], apiVersions: ["v1"], operations: ["CREATE", "UPDATE"], resources: ["deployments", "statefulsets", "daemonsets", "replicasets"] }
+      - { apiGroups: ["batch"], apiVersions: ["v1"], operations: ["CREATE", "UPDATE"], resources: ["jobs", "cronjobs"] }
+      - { apiGroups: ["argoproj.io"], apiVersions: ["v1alpha1"], operations: ["CREATE", "UPDATE"], resources: ["rollouts"] }
+      - { apiGroups: [""], apiVersions: ["v1"], operations: ["CREATE"], resources: ["pods"] }
+{{- end }}

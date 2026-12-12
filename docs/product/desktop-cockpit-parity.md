@@ -1,6 +1,6 @@
 # Desktop and cockpit: where each feature lives
 
-Last reviewed: 2026-12-06
+Last reviewed: 2026-12-12
 
 V19 has two apps. They are meant for different jobs.
 
@@ -26,13 +26,13 @@ The placement list in code is `desktop/src/lib/cockpitParity.ts`. The test `lib/
 | `/control/import` Import | Cockpit, linked | | One-time pipeline migration |
 | `/control/variables` Variables | Both | Settings → Environments → Configuration (per-environment values) | Workspace defaults and variable sets |
 | `/control/code` Code | Both (pull requests on GitHub, 2026-12-06) | Repositories → Pull requests: diff, checks, V19 merge check, ask for approval, merge; Tests on V19 Runner (result, steps, log, Stop tests) for the head commit, and a test word on each list row | Pull requests on GitHub (`?source=github`, summary cards filter by merge check, a test word on each row; the old `/control/pulls` link redirects here; v19/tests opens the job under Runners); repositories on your own V19 Code server: code browser, issues, CI runs, change records |
-| `/control/runners` Runners | Cockpit, linked | Each pull request's test result, steps and log are on the desktop pull request page (daily review) | Admin setup: which servers run test jobs, the job list with GitHub speed comparison and logs |
+| `/control/runners` Runners | Cockpit, linked | Each pull request's test result, failing tests by name, steps, slower-than-usual steps and log are on the desktop pull request page (daily review) | Admin setup: which servers run test jobs, the job list with GitHub speed comparison and logs |
 | `/control/secrets` Secrets | Both | Deployments → Secrets (each secret's version, rotation due, waiting changes, workloads still on an old version) | Setting, rotating, restoring and deleting values; rotation reminders |
 | `/control/flags` Flags | Both | Changes → Flags: turn a flag on or off per environment with a gradual rollout, schedule it, stop a rollout, see recent flag changes | Create flags |
 | `/control/hosting` Hosting | Cockpit, linked | | Early version; apps on your own servers. V19-run servers (paid add-on, switched off) are offered here |
 | `/control/watch` Watch | Both | Deployments → environment → Release health (V19 Watch line) | Setup of checks, rollback mode and public status pages stays in the cockpit |
 | `/control/checks` Checks | Both | Settings → Checks | |
-| `/control/processes` Deploy processes | Cockpit, linked | | Building the steps a deploy runs, step templates and versions (setup; changes to production need approval) |
+| `/control/processes` Deploy processes | Both (pauses in desktop, 2026-12-12) | Deployments → Approvals → Releases paused for you: continue or stop a release waiting at a manual step, with a note of what you checked (also in Needs you, the bell and the Deployments badge) | Building the steps a deploy runs, step templates, lifecycles, and making and deploying releases (setup; changes to production need approval) |
 | `/control/runbooks` Runbooks | Both | Runbooks | |
 | `/control/tenants` Tenants | Both | Settings → Tenants | |
 | `/control/ai-agents` AI & Agents | Both | Settings → Agents, Models and AI calls | The AI call log is in both: cockpit AI & Agents → AI call log (`/control/ai-agents/calls`) |

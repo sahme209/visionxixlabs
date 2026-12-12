@@ -28,12 +28,12 @@ async function read<T>(query: string): Promise<T | null> {
 }
 
 export function Reach({ subject, glanced }: {
-  subject: { approval: string } | { gateway: string };
+  subject: { approval: string } | { gateway: string } | { run: string };
   /** The glance the page already read on the server (undefined: read it here). */
   glanced?: { glance: ReachGlance; records: Records } | "failed";
 }) {
-  const id = "approval" in subject ? subject.approval : subject.gateway;
-  const query = "approval" in subject ? `approval=${encodeURIComponent(subject.approval)}` : `gateway=${encodeURIComponent(subject.gateway)}`;
+  const id = "approval" in subject ? subject.approval : "gateway" in subject ? subject.gateway : subject.run;
+  const query = "approval" in subject ? `approval=${encodeURIComponent(subject.approval)}` : "gateway" in subject ? `gateway=${encodeURIComponent(subject.gateway)}` : `run=${encodeURIComponent(subject.run)}`;
   const [open, setOpen] = useState(false);
   const [own, setGlance] = useState<{ glance: ReachGlance; records: Records } | "failed" | null>(null);
   const glance = glanced ?? own;

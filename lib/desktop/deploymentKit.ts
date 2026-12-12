@@ -385,7 +385,7 @@ export function buildDeploymentKit(input: {
         title: "Report the installed version",
         where: "Run on the computer, or from your inventory tooling.",
         language: "bash",
-        code: "dpkg-query -W -f='${Version}\\n' v19 2>/dev/null || rpm -q --qf '%{VERSION}\\n' V19 2>/dev/null || echo 'Not installed'",
+        code: `dpkg-query -W -f='\${Version}\\n' v19 2>/dev/null || rpm -qa --qf '%{NAME} %{VERSION}\\n' 2>/dev/null | awk 'tolower($1)=="v19"{print $2}'`,
       }, verifyStep(n.deb, known ? input.release : null, false));
       break;
     }

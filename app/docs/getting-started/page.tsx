@@ -122,12 +122,12 @@ export default function GettingStartedPage() {
                     <li>Resolve readiness checks, missing permissions, and dependencies.</li>
                     <li>Generate or select the versioned playbook.</li>
                     <li>Collect required approvals and separation-of-duties decisions.</li>
-                    <li>Follow guided execution; unavailable or failed adapters remain explicit.</li>
+                    <li>Run it step by step; a step that can<li>Follow guided execution; unavailable or failed adapters remain explicit.</li>apos;t run or fails stays on screen with the reason.</li>
                     <li>Run validation or schedule deferred validation with an owner.</li>
                     <li>Collect evidence, review audit history, and close only when exit criteria pass.</li>
                 </ol>
                 <p>
-                    For the released AWS ECS path, approval dispatches the tenant-owned GitHub Actions workflow. Treat any unavailable adapter as a blocker rather than a made-up success.
+                    For the released AWS ECS path, approval dispatches the GitHub Actions workflow in your own repository. If a connection isn&apos;t set up, V19 says so and stops instead of showing a success.
                 </p>
             </DocSection>
 

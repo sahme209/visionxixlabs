@@ -98,3 +98,15 @@ it("shows when V19 last confirmed a connected service", async () => {
   expect(await screen.findByText(/Connected · Checked 3 h ago/)).toBeTruthy();
   expect(screen.queryByRole("heading", {name: /Needs you/})).toBeNull();
 });
+
+it("an admin sets one tool to Ask or Off from the connector's details", async () => {
+  m.client.listConnectors.mockResolvedValue(data(true, {state: "connected", serverId: "srv_1", toolCount: 2, readOnlyToolCount: 1, tools: [{name: "list_issues", readOnly: true, rule: "on"}, {name: "delete_issue", readOnly: false, rule: "on"}]}));
+  m.client.connectorAction.mockResolvedValue({ok: true, data: {tool: "delete_issue", rule: "off"}});
+  show();
+  fireEvent.click(await screen.findByRole("button", {name: "Manage"}));
+  const tools = screen.getByRole("list", {name: "Linear tools"});
+  const del = within(tools).getByRole("radiogroup", {name: "delete_issue rule"});
+  fireEvent.click(within(del).getByRole("radio", {name: "Off"}));
+  expect(within(del).getByRole("radio", {name: "Off"}).getAttribute("aria-checked")).toBe("true");
+  await waitFor(() => expect(m.client.connectorAction).toHaveBeenCalledWith({action: "tool_rule", serverId: "srv_1", tool: "delete_issue", rule: "off"}));
+});

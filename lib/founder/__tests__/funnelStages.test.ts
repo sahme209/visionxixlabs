@@ -71,3 +71,11 @@ describe("approver reminders in the funnel", () => {
     expect(r.reminders.advanced).toBe(0);
   });
 });
+
+describe("time from sign-up to first deployment", () => {
+  it("is the median over the workspaces that deployed, and absent when none did", () => {
+    expect(funnelReport([ws("a")], NOW).timeToFirstDeploy).toBeNull();
+    const r = funnelReport([ws("a", { createdAt: ago(10), firstRepoAt: ago(10), firstDeployAt: ago(9) }), ws("b", { createdAt: ago(10), firstRepoAt: ago(10), firstDeployAt: ago(7) }), ws("c")], NOW);
+    expect(r.timeToFirstDeploy).toEqual({ ms: 2 * 86_400_000, workspaces: 2 });
+  });
+});
