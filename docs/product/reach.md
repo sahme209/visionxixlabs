@@ -203,6 +203,14 @@ read at approval time from GitHub's or V19 Code's commit list. V19 takes the key
 and does not open the tickets. Pure rules `lib/reach/commitList.ts`; recorded with the decision as `commits`
 ("4 commits; tickets PAY-12") and in `reach.csv`.
 
+## A release waiting for a person (December 12)
+
+When a deploy-process release pauses at a manual intervention (cockpit Delivery → Deploy processes → Releases),
+the pause shows the same "What this touches" picture, subject kind `release_pause` (`?run=<id>`). It compares the
+release's commit with what ran in that environment before the run started, never with what the run's own
+earlier parts already deployed. Continue or Stop records the reach beside the answer (`ApprovalReach`
+`subjectKind` `release_pause`, decision approve or reject), with whether the person opened the picture.
+
 ## When a review could not run
 
 If one of the reviews above fails outright (not a file it could not read, which the review itself reports as "not

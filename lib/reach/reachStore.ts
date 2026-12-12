@@ -23,7 +23,7 @@ export async function recordReachDecision(input: { organizationId: string; userI
     if (!data) return null;
     const seenDigest = typeof input.seenDigest === "string" && DIGEST.test(input.seenDigest) ? input.seenDigest : null;
     const seen = seenDigest === null ? "not_opened" : seenDigest === data.digest ? "same" : "changed";
-    const subjectKind = input.subject.kind === "approval" ? "deploy_approval" : "gateway_request";
+    const subjectKind = input.subject.kind === "approval" ? "deploy_approval" : input.subject.kind === "release_run" ? "release_pause" : "gateway_request";
     const row = await prisma.approvalReach.create({ data: { organizationId: input.organizationId, subjectKind, subjectId: input.subject.id, userId: input.userId, decision: input.decision, digest: data.digest, seenDigest, seen, snapshot: data as unknown as object } });
     const counts = `${data.apps.length} apps, ${data.customers.length} customer labels, ${data.secrets.length} secrets, ${data.flags.length} live flags, ${data.history.filter((h) => ["incident", "rolled_back", "failed", "health_failed"].includes(h.outcome)).length} of the last ${data.history.length} releases went wrong`;
     await appendAuditEvent(prisma as unknown as AuditEventRepo, {

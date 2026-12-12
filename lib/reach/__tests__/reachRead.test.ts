@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const db = vi.hoisted(() => ({
   deployApprovalRequest: { findFirst: vi.fn() },
+  deployReleaseRun: { findFirst: vi.fn() },
+  deployRelease: { findFirst: vi.fn() },
   agentGatewayRequest: { findFirst: vi.fn(), findMany: vi.fn() },
   environment: { findFirst: vi.fn() },
   hostingTarget: { findMany: vi.fn() },
@@ -353,5 +355,22 @@ describe("readReach: V19 Code (Forgejo) changes", () => {
     forgejoClient.compare.mockResolvedValue({ totalCommits: 41, commits: [] });
     const data = await readReach("org_1", { kind: "approval", id: "apr_f" });
     expect(data!.code.note).toMatch(/More than 40 commits/);
+  });
+});
+
+describe("readReach: a release paused for a person", () => {
+  it("compares the release's commit with what ran before the run started", async () => {
+    const started = T("2026-12-12T08:00:00Z");
+    db.deployReleaseRun.findFirst.mockResolvedValue({ id: "run_1", releaseId: "rel_1", environmentId: "env_prod", createdAt: started });
+    db.deployRelease.findFirst.mockResolvedValue({ version: "1.4.0", commitSha: HEAD, repositoryFullName: "acme/web" });
+    db.deploymentExecution.findFirst.mockResolvedValue({ sourceCommitSha: OLD });
+    token.mockResolvedValue({ ok: true, token: "t" });
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => { calls.push(url); return new Response(JSON.stringify({ total_commits: 3, commits: [], files: [{ filename: "src/app.ts", status: "modified" }] }), { status: 200 }); }));
+    const data = await readReach("org_1", { kind: "release_run", id: "run_1" });
+    expect(data!.subject).toMatchObject({ kind: "release_pause", commit: HEAD, summary: "Release 1.4.0" });
+    // Not the hosting app's live commit: the run's own parts may already have deployed the release.
+    expect(calls[0]).toContain(`/compare/${OLD}...${HEAD}`);
+    expect(db.deploymentExecution.findFirst.mock.calls[0][0].where.createdAt).toEqual({ lt: started });
   });
 });

@@ -24,7 +24,7 @@ import { TF_RULES, TF_VERDICT_LABEL, type TfReviewReport } from "../tfReview/tfR
 
 export type ReachSource = "recorded" | "label" | "inferred" | "read";
 /** secret_change / flag_change / change: a governed change V19 applies itself (no commit, no diff). */
-export type ReachSubjectKind = "deploy" | "merge" | "bypass" | "agent_request" | "secret_change" | "flag_change" | "change";
+export type ReachSubjectKind = "deploy" | "merge" | "bypass" | "agent_request" | "secret_change" | "flag_change" | "change" | "release_pause";
 export const CHANGE_KINDS: ReadonlySet<ReachSubjectKind> = new Set<ReachSubjectKind>(["secret_change", "flag_change", "change"]);
 
 export interface ReachData {
@@ -129,7 +129,7 @@ const OUTCOME_WORD: Record<ReachData["history"][number]["outcome"], string> = {
   clean: "went out cleanly", incident: "had an incident", rolled_back: "was rolled back", failed: "failed to go out", health_failed: "failed its health check", running: "is going out now", unknown: "outcome not recorded",
 };
 const BAD = new Set(["incident", "rolled_back", "failed", "health_failed"]);
-const SUBJECT_WORD: Record<ReachSubjectKind, string> = { deploy: "Deploy", merge: "Merge", bypass: "Emergency bypass", agent_request: "Agent request", secret_change: "Secret change", flag_change: "Flag change", change: "Governed change" };
+const SUBJECT_WORD: Record<ReachSubjectKind, string> = { deploy: "Deploy", merge: "Merge", bypass: "Emergency bypass", agent_request: "Agent request", secret_change: "Secret change", flag_change: "Flag change", change: "Governed change", release_pause: "Release waiting for a person" };
 /** What one entry of the history row is: a release of code, or an earlier change to the same target. */
 const thing = (data: Pick<ReachData, "subject">) => (CHANGE_KINDS.has(data.subject.kind) ? "change" : "release");
 

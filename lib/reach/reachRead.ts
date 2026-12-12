@@ -29,7 +29,7 @@ import type { ReviewFileReader } from "./reviewFiles";
 import { parseRepositoryFullName, resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
 import { flagChangeSentence, secretChangeSentence, type ReachData, type ReachSubjectKind } from "./reach";
 
-export type ReachSubjectRef = { kind: "approval"; id: string } | { kind: "gateway"; id: string };
+export type ReachSubjectRef = { kind: "approval"; id: string } | { kind: "gateway"; id: string } | { kind: "release_run"; id: string };
 
 const LABEL_KEYS = new Set(["tenant", "customer", "region", "ring"]);
 const HISTORY = 10;
@@ -77,10 +77,10 @@ async function changedFiles(organizationId: string, repository: string, base: st
   }
 }
 
-async function lastDeployedCommit(organizationId: string, environmentId: string, repository: string): Promise<string | null> {
+async function lastDeployedCommit(organizationId: string, environmentId: string, repository: string, before?: Date): Promise<string | null> {
   try {
     const row = await prisma.deploymentExecution.findFirst({
-      where: { organizationId, environmentId, repositoryFullName: { in: [repository, `github:${repository}`, `forgejo:${repository}`] }, status: "completed", conclusion: "success", sourceCommitSha: { not: null } },
+      where: { organizationId, environmentId, repositoryFullName: { in: [repository, `github:${repository}`, `forgejo:${repository}`] }, status: "completed", conclusion: "success", sourceCommitSha: { not: null }, ...(before ? { createdAt: { lt: before } } : {}) },
       orderBy: { createdAt: "desc" }, select: { sourceCommitSha: true },
     });
     return row?.sourceCommitSha && /^[0-9a-f]{40}$/i.test(row.sourceCommitSha) ? row.sourceCommitSha.toLowerCase() : null;
@@ -93,6 +93,8 @@ async function lastDeployedCommit(organizationId: string, environmentId: string,
 export async function readReach(organizationId: string, ref: ReachSubjectRef, now = new Date(), opts: { code?: boolean } = {}): Promise<ReachData | null> {
   let subject: ReachData["subject"]; let environmentId: string | null; let repository: string | null;
   let gatewayTarget: string | null = null;
+  /** For a paused release run: compare with what ran before the run, not with what its own parts deployed. */
+  let baseBefore: Date | null = null;
   // A governed change: which change, and the secret or flag it sets.
   let governed: { id: string; target: string; environmentId: string } | null = null;
   let secretChange: { name: string; changing: string } | null = null;
@@ -126,6 +128,16 @@ export async function readReach(organizationId: string, ref: ReachSubjectRef, no
       }
       subject = { kind: changeKind, id: row.id, repository: null, commit: null, target, summary, requestedAt: row.createdAt.toISOString() };
     }
+  } else if (ref.kind === "release_run") {
+    // A release paused for a person (a manual intervention): the release's commit, in the run's environment,
+    // compared with what ran there before the run started (its own earlier parts may already have deployed it).
+    const run = await prisma.deployReleaseRun.findFirst({ where: { id: ref.id, organizationId }, select: { id: true, releaseId: true, environmentId: true, createdAt: true } });
+    if (!run) return null;
+    const release = await prisma.deployRelease.findFirst({ where: { id: run.releaseId, organizationId }, select: { version: true, commitSha: true, repositoryFullName: true } });
+    if (!release) return null;
+    subject = { kind: "release_pause", id: run.id, repository: release.repositoryFullName, commit: release.commitSha, summary: `Release ${release.version}`, requestedAt: run.createdAt.toISOString() };
+    environmentId = run.environmentId; repository = plainRepository(release.repositoryFullName);
+    baseBefore = run.createdAt;
   } else {
     const row = await prisma.agentGatewayRequest.findFirst({ where: { id: ref.id, organizationId }, select: { id: true, environmentId: true, target: true, summary: true, createdAt: true } });
     if (!row) return null;
@@ -203,7 +215,7 @@ export async function readReach(organizationId: string, ref: ReachSubjectRef, no
     // A V19 Code (Forgejo) repository is compared on V19 Code itself, with the same reviews.
     const forgejo = forgejoName;
     const compareName = repository ?? forgejo;
-    const base = appRows.find((a) => a.liveCommit)?.liveCommit ?? (compareName && environment ? await lastDeployedCommit(organizationId, environment.id, compareName) : null);
+    const base = (baseBefore ? null : appRows.find((a) => a.liveCommit)?.liveCommit) ?? (compareName && environment ? await lastDeployedCommit(organizationId, environment.id, compareName, baseBefore ?? undefined) : null);
     if (!compareName) code = { state: "unavailable", base: null, files: 0, areas: [], rollback: null, note: "Not a repository V19 can compare." };
     else if (!base) code = { state: "unavailable", base: null, files: 0, areas: [], rollback: null, note: "Nothing from this repository runs here yet, so there is no live commit to compare with." };
     else if (base === subject.commit) code = { state: "read", base, files: 0, areas: [], rollback: "likely_clean", note: null };
