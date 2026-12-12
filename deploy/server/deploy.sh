@@ -6,6 +6,8 @@
 #   ./deploy.sh current <stage>       print the commit that stage runs (empty if none)
 #   ./deploy.sh rollback production   start the image that ran before the current one
 #   ./deploy.sh status
+#   ./deploy.sh hosts "<production hosts>" "<staging hosts>"  set the web addresses Caddy answers on
+#                                     (", "-separated); restarts Caddy only when they changed
 # Image tags live in .env (PRODUCTION_TAG, STAGING_TAG) with the previous ones kept beside them.
 # V19_IMAGE=<registry>/<path> (from the release workflow) switches the registry, e.g. to V19 Code's own;
 # it is kept in .env so rollbacks and docker compose use the same one. Default: GitHub's registry.
@@ -80,7 +82,18 @@ case "${1:-}" in
   current)
     stage=${2:?stage required}; case "$stage" in production|staging) ;; *) exit 2;; esac
     get "$(tr a-z A-Z <<<"$stage")_TAG" ;;
+  hosts)
+    re='^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(, [a-z0-9]([a-z0-9.-]*[a-z0-9])?)*$'
+    prod=${2:-}; stg=${3:-}
+    [[ "$prod" =~ $re && "$stg" =~ $re ]] || { echo "hosts must be host names separated by ', '" >&2; exit 2; }
+    if [ "$(get PRODUCTION_HOSTS)" = "$prod" ] && [ "$(get STAGING_HOSTS)" = "$stg" ]; then
+      echo "web addresses unchanged"; exit 0
+    fi
+    put PRODUCTION_HOSTS "$prod"; put STAGING_HOSTS "$stg"
+    echo "production answers on: $prod; staging on: $stg"
+    # Caddy reads them at start; only restart it if it is already running.
+    if [ -n "$(docker compose ps -q caddy 2>/dev/null)" ]; then docker compose up -d caddy; fi ;;
   status)
     grep -E "_TAG=" .env || true; docker compose ps ;;
-  *) sed -n 2,9p "$0"; exit 2 ;;
+  *) sed -n 2,11p "$0"; exit 2 ;;
 esac
