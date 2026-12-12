@@ -24,14 +24,14 @@ export function parseSonarGate(body: unknown): SonarGate {
 }
 
 export class SonarCloudReadClient {
-  constructor(private readonly projectKey: string, private readonly token: string, private readonly branch: string | null = null) {
+  constructor(private readonly projectKey: string, private readonly token: string | null, private readonly branch: string | null = null) {
     if (!KEY.test(projectKey)) throw new Error("sonarcloud_project_invalid");
     if (branch !== null && !BRANCH.test(branch)) throw new Error("sonarcloud_branch_invalid");
-    if (!/^[A-Za-z0-9_.-]{20,100}$/.test(token)) throw new Error("sonarcloud_token_invalid");
+    if (token !== null && !/^[A-Za-z0-9_.-]{20,100}$/.test(token)) throw new Error("sonarcloud_token_invalid");
   }
   async qualityGate(): Promise<SonarGate> {
     const q = new URLSearchParams({ projectKey: this.projectKey, ...(this.branch ? { branch: this.branch } : {}) });
-    return parseSonarGate(await getJson(`https://sonarcloud.io/api/qualitygates/project_status?${q}`, { authorization: `Bearer ${this.token}` }, "sonarcloud"));
+    return parseSonarGate(await getJson(`https://sonarcloud.io/api/qualitygates/project_status?${q}`, this.token === null ? {} : { authorization: `Bearer ${this.token}` }, "sonarcloud"));
   }
 }
 

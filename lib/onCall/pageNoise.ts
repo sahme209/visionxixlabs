@@ -7,13 +7,14 @@
  * It reports what happened; it never changes a policy or mutes anything.
  */
 
-export const NOISE_SOURCES = ["production_guard", "failed_deployment", "v19_batch", "reported"] as const;
+export const NOISE_SOURCES = ["production_guard", "failed_deployment", "v19_batch", "batch_scheduler", "reported"] as const;
 export type NoiseSource = (typeof NOISE_SOURCES)[number];
 
 export const NOISE_SOURCE_LABELS: Record<NoiseSource, string> = {
   production_guard: "Production guard",
   failed_deployment: "Failed deployments",
   v19_batch: "V19 Batch",
+  batch_scheduler: "Other batch schedulers",
   reported: "Reported by a person",
 };
 
@@ -22,6 +23,7 @@ export function incidentSource(incidentId: string): NoiseSource {
   if (incidentId.startsWith("grdinc_")) return "production_guard";
   if (incidentId.startsWith("depinc_")) return "failed_deployment";
   if (incidentId.startsWith("btinc_")) return "v19_batch";
+  if (incidentId.startsWith("schinc_")) return "batch_scheduler";
   return "reported";
 }
 
@@ -94,6 +96,7 @@ function noiseLine(total: NoiseCounts, sources: readonly NoiseSourceRow[], days:
 const ON_CALL = "/control/on-call";
 const WATCH = "/control/watch";
 const BATCH = "/control/batch";
+const SCHEDULERS = "/control/airflow";
 /** Pages before the escalation and answer-time signals are trusted. */
 const MIN_FOR_ADVICE = 4;
 /** A median answer slower than this many minutes is worth a look. */
@@ -123,6 +126,8 @@ export function noiseAdvice(source: NoiseSource, c: NoiseCounts, noisy: boolean,
       advice.push({ text: "Failed deployments closed before anyone answered, so someone likely fixed or re-ran them first. If the person deploying always handles their own failures, these may not need to page whoever is on call.", href: `${ON_CALL}?tab=escalation` });
     } else if (source === "v19_batch") {
       advice.push({ text: "Failed or late batch runs recovered before anyone answered, usually because a later run succeeded. If a flow often fails once and then passes, look at it under Batch flows before it keeps paging.", href: BATCH });
+    } else if (source === "batch_scheduler") {
+      advice.push({ text: "Failed jobs on a connected scheduler recovered before anyone answered, usually because the next run succeeded. If a job often fails once and then passes, fix it in the scheduler, or reconnect that scheduler in the desktop app without paging.", href: SCHEDULERS });
     } else {
       advice.push({ text: "Incidents people reported closed before the person on call answered. Check that someone is actually on call at those hours under Schedules.", href: `${ON_CALL}?tab=schedules` });
     }

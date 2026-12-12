@@ -15,7 +15,7 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ provide
   try {
     const { scheduler, metadata } = await loadBatchScheduler(String(session.organizationId), provider);
     const jobs = await scheduler.listJobs();
-    return NextResponse.json({ ok: true, data: { provider, jobs, actionsEnabled: metadata.actionsEnabled === true, observedAt: new Date().toISOString() } }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ ok: true, data: { provider, jobs, actionsEnabled: metadata.actionsEnabled === true, pageOnFailure: metadata.pageOnFailure === true, observedAt: new Date().toISOString() } }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     const notConnected = error instanceof Error && error.message === `${provider}_not_connected`;
     return NextResponse.json({ ok: false, error: notConnected ? "batch_not_connected" : publicBatchError(provider, error) }, { status: notConnected ? 409 : 502 });

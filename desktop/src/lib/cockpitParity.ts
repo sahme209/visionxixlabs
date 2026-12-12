@@ -39,7 +39,7 @@ export const COCKPIT_PAGE_PLACEMENT = {
   "/control/batch": { placement: "both", desktop: "Batches → Run on V19" },
   "/control/integrations": { placement: "both", desktop: "Settings → Integrations" },
   "/control/plugins": { placement: "both", desktop: "Apps & Skills (Connectors: Agent rules in both apps)" },
-  "/control/members": { placement: "both", desktop: "Settings → Permissions (roles, remove, sign out everywhere)" },
+  "/control/members": { placement: "both", desktop: "Settings → Members (roles, remove, sign out everywhere)" },
   "/control/access": { placement: "both", desktop: "Settings → Privileged access" },
   "/control/usage-billing": { placement: "both", title: "Usage & billing", desktop: "Settings → Plan & usage", cockpitOnly: "Invoices, payment methods, automatic top-up, annual commitments and pay by invoice" },
   "/control/audit-security": { placement: "both", title: "Audit & Security", desktop: "Settings → Audit", cockpitOnly: "Evidence for auditors: release evidence, change report, regulator pack, Auditor Room and schedules" },

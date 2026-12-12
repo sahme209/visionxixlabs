@@ -166,6 +166,10 @@
       "schedule": "*/5 * * * *"
     },
     {
+      "path": "/api/cron/batch-scheduler-watch",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/cron/watch",
       "schedule": "*/5 * * * *"
     },

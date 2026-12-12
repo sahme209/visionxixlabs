@@ -171,6 +171,8 @@ const pullSchema = z.object({
   head: z.object({ ref: z.string().max(255), sha: z.string().regex(COMMIT_SHA), repo: z.object({ full_name: z.string().max(512) }).passthrough().nullish() }).passthrough(),
   base: z.object({ ref: z.string().max(255) }).passthrough(),
   merge_base: z.string().max(64).nullish(),
+  requested_reviewers: z.array(userSchema).max(100).nullish(),
+  requested_reviewers_teams: z.array(z.object({ name: z.string().max(255) }).passthrough()).max(100).nullish(),
 }).passthrough();
 
 const changedFileSchema = z.object({
@@ -402,6 +404,10 @@ export interface CodePull {
   baseRef: string;
   /** The commit the head branch forked from the base (what a merge compares against), when the server says. */
   mergeBase?: string | null;
+  /** Server logins asked for a review and not yet answered (lower-case). */
+  requestedReviewers?: string[];
+  /** Server teams asked for a review. */
+  requestedTeams?: string[];
 }
 export interface CodePullFile { path: string; previousPath: string | null; status: "added" | "deleted" | "modified" | "renamed"; additions: number; deletions: number }
 export interface CodeReview { id: number; login: string; state: string; body: string; commitId: string | null; submittedAt: string | null; stale: boolean }
@@ -557,6 +563,8 @@ export function createForgejoCodeClient(credential: ForgejoCredential, repositor
       headRepo: row.head.repo?.full_name ?? null,
       baseRef: row.base.ref,
       mergeBase: row.merge_base && COMMIT_SHA.test(row.merge_base) ? row.merge_base : null,
+      requestedReviewers: (row.requested_reviewers ?? []).map((user) => user.login.toLowerCase()),
+      requestedTeams: (row.requested_reviewers_teams ?? []).map((team) => team.name),
     };
   }
 
@@ -1236,6 +1244,24 @@ export function createForgejoCodeClient(credential: ForgejoCredential, repositor
     async setIssueLabels(number: number, labelIds: number[]): Promise<void> {
       checkNumber(number);
       await api.write("PUT", `${repoPath}/issues/${number}/labels`, { labels: labelIds.filter((id) => Number.isInteger(id) && id > 0).slice(0, 20) });
+    },
+
+    /** Asks these server users (and teams) to review the pull request. */
+    async requestReviewers(number: number, logins: string[], teams: string[] = []): Promise<void> {
+      checkNumber(number);
+      const reviewers = logins.filter((login) => SEGMENT.test(login)).slice(0, 15);
+      const teamReviewers = teams.filter((team) => SEGMENT.test(team)).slice(0, 15);
+      if (!reviewers.length && !teamReviewers.length) return;
+      await api.write("POST", `${repoPath}/pulls/${number}/requested_reviewers`, { reviewers, team_reviewers: teamReviewers });
+    },
+
+    /** Withdraws a review request. */
+    async removeReviewRequest(number: number, logins: string[], teams: string[] = []): Promise<void> {
+      checkNumber(number);
+      const reviewers = logins.filter((login) => SEGMENT.test(login)).slice(0, 15);
+      const teamReviewers = teams.filter((team) => SEGMENT.test(team)).slice(0, 15);
+      if (!reviewers.length && !teamReviewers.length) return;
+      await api.write("DELETE", `${repoPath}/pulls/${number}/requested_reviewers`, { reviewers, team_reviewers: teamReviewers });
     },
 
     /** People who can be assigned to issues and pull requests here. */

@@ -37,7 +37,7 @@ export default function PermissionsModelPage() {
       </DocSection>
 
       <DocSection id="role-templates" title="Role templates" kicker="01b">
-        <p>On <strong>Members</strong> (and under <strong>Settings → Permissions</strong> in the desktop app) four templates describe the jobs people do in a release process. Each one is a built-in role, so a template never adds power the server doesn&apos;t already check, and every role is free.</p>
+        <p>On <strong>Members</strong> (and under <strong>Settings → Members</strong> in the desktop app) four templates describe the jobs people do in a release process. Each one is a built-in role, so a template never adds power the server doesn&apos;t already check, and every role is free.</p>
         <ul className="list-disc space-y-1 pl-5">
           <li><strong>Auditor</strong> uses the Read-Only role: sees environments, releases, checks and history, reads repositories, reads and downloads the audit log, and downloads the regulator evidence pack and change report. It cannot approve, deploy, or change code, policy, members or connections.</li>
           <li><strong>Approver</strong> uses the Security Reviewer role: approves or rejects agent actions, approves deployments for environments whose approver group includes them, and reads and downloads the audit log. It cannot start deployments or change code. Add approvers to each environment&apos;s approver group under Governance.</li>
