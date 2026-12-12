@@ -82,9 +82,9 @@ the cluster asks: a Kubernetes gate whose change review says stop is refused bef
 
 ## Honest limits
 
-- Reads YAML only. It never applies, renders or dry-runs anything.
-- Helm templates (text with `{{`) are "not checked", with a note to review `helm template` output. Kustomize
-  overlays are read file by file, not built.
+- Reads YAML only. It never applies, renders or dry-runs anything itself.
+- Helm templates (text with `{{`) are "not checked" unless CI sends the rendered chart (see below). Kustomize
+  overlays are read file by file unless CI sends the built output.
 - A file GitHub will not return, YAML with errors and files past the twelfth are "not checked", never harmless.
 - Secret values never enter the report; only the names of keys that changed.
 - The review is not a security scan of the images themselves.
@@ -97,3 +97,18 @@ the cluster asks: a Kubernetes gate whose change review says stop is refused bef
 - Tests: `lib/kubeReview/__tests__/kubeReviewKernel.test.ts`, `lib/reach/__tests__/reach.test.ts`, `lib/reach/__tests__/reachRead.test.ts`
 
 No migration.
+
+## Rendered Helm charts and Kustomize builds (December 12, 2026)
+
+V19 never runs Helm or Kustomize. Your CI renders with its own tools and values and sends the result:
+`deploy/kubernetes/v19-render/render.sh helm|kustomize <folder> [args]` posts to
+`POST /api/v1/kubernetes/rendered` (scope `change:observe`, 2 MB, 2,000 objects, 20 folders) for the exact commit
+(`github-action.yaml` is an example). Secret `data` and `stringData` values are sealed to SHA-256 before anything
+is stored; text that still holds `{{` is refused (`manifests_still_templated`). Renders are kept 90 days.
+
+When a change touches files under a rendered folder, the review reads one rendered file per folder in place of
+those files, at both commits. With no render at the live commit, every object counts as new and the review says so.
+A template outside every rendered folder stays "not checked". Kubernetes live status compares against the rendered
+objects too. Code: `lib/kubeReview/kubeRender.ts` (pure), `kubeRenderStore.ts`. Migration
+`20261212100000_kubernetes_rendered_manifests`. The render step was run against a real chart with real `helm` in a
+throwaway kind cluster in CI (not a customer cluster).

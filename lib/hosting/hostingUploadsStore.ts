@@ -9,10 +9,11 @@ import { cleanFacts } from "@/lib/hosting/hostingKernel";
 import { buildImageTag, buildsOnServer, defaultHost } from "@/lib/hosting/hostingPlatform";
 import { devVariables, rolloutDockerfile, rolloutLogs } from "@/lib/hosting/hostingApps";
 import { checkUpload, uploadLabel, uploadSlot, uploadsToRetire } from "@/lib/hosting/hostingUploads";
+import { workerOf } from "@/lib/hosting/hostingWorker";
 
 const APP_REF_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
-export type UploadDeployError = "app_not_found" | "uploads_need_server_builds" | "no_preview_server" | "upload_empty" | "upload_too_large" | "upload_not_gzip" | "upload_not_tar" | "hosting_unavailable";
+export type UploadDeployError = "app_not_found" | "uploads_need_server_builds" | "no_preview_server" | "upload_empty" | "upload_too_large" | "upload_not_gzip" | "upload_not_tar" | "hosting_unavailable" | "worker_no_address";
 
 export interface UploadDeployment { id: string; appId: string; appSlug: string; slot: string; status: string; reason: string | null; url: string | null; sha256: string; label: string; createdAt: string; finishedAt: string | null; removedAt: string | null }
 
@@ -31,6 +32,8 @@ export async function createUploadDeployment(input: { organizationId: string; ap
   if (app === undefined) return { ok: false, error: "hosting_unavailable" };
   if (!app) return { ok: false, error: "app_not_found" };
   if (!buildsOnServer(app.buildMode)) return { ok: false, error: "uploads_need_server_builds" };
+  // A folder deploy is a preview with its own address; a background worker has none.
+  if (workerOf(app.routing)) return { ok: false, error: "worker_no_address" };
   const server = app.previewServerId ? await prisma.hostingServer.findFirst({ where: { id: app.previewServerId, organizationId: app.organizationId, status: "active" }, select: { id: true, facts: true } }) : null;
   if (!server) return { ok: false, error: "no_preview_server" };
   const check = checkUpload(input.gz);

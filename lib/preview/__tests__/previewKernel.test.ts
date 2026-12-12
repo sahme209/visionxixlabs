@@ -115,6 +115,12 @@ describe("a reported visit", () => {
     expect(parsed).toMatchObject({ ok: true, value: { host: "staging.acme.com", approvalId: "apr_1", seenCommitSha: "abc1234", pages: [{ path: "/orders", title: "Orders list" }], refused: [{ host: "evil.example", reason: "host_not_registered" }], probe: null } });
   });
 
+  it("keeps a phone-size look as phone and anything else as the normal window", () => {
+    expect(validatePreviewVisit(visit({ size: "phone" }), now)).toMatchObject({ ok: true, value: { size: "phone" } });
+    expect(validatePreviewVisit(visit({ size: "tablet" }), now)).toMatchObject({ ok: true, value: { size: "desktop" } });
+    expect(validatePreviewVisit(visit(), now)).toMatchObject({ ok: true, value: { size: "desktop" } });
+  });
+
   it.each([
     ["no page ever loaded", { pages: [] }, "no_page_loaded"],
     ["an end before the start", { endedAt: "2026-12-06T11:00:00Z" }, "times_invalid"],

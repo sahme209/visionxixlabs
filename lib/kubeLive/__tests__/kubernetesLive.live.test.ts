@@ -14,8 +14,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { stringify } from "yaml";
-import { startStandIn, type StandIn } from "./e2e/standIn";
-import { AGENT_CHART, buildGitRepo, flaggerWebhooksFor, gateJobFor, webDeployment } from "./e2e/clusterManifests";
+import { ADMISSION_APPROVED_IMAGE, ADMISSION_NAMESPACE, startStandIn, type StandIn } from "./e2e/standIn";
+import { AGENT_CHART, RENDER_SCRIPT, buildGitRepo, flaggerWebhooksFor, gateJobFor, webDeployment } from "./e2e/clusterManifests";
 
 const enabled = process.env.KUBE_E2E === "1";
 const HOST_IP = process.env.KIND_HOST_IP ?? "";
@@ -32,9 +32,9 @@ const receipt: Array<{ at: string; step: string; detail: unknown }> = [];
 const note = (step: string, detail: unknown) => receipt.push({ at: new Date().toISOString(), step, detail });
 
 // Every command is async: the stand-in answers the cluster from this same process, so blocking would stall it.
-async function run(cmd: string, args: string[], input?: string): Promise<string> {
+async function run(cmd: string, args: string[], input?: string, env?: Record<string, string>): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = execFile(cmd, args, { maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => (err ? reject(new Error(`${cmd} ${args.slice(0, 3).join(" ")}: ${stderr || err.message}`)) : resolve(stdout)));
+    const child = execFile(cmd, args, { maxBuffer: 64 * 1024 * 1024, env: env ? { ...process.env, ...env } : process.env }, (err, stdout, stderr) => (err ? reject(new Error(`${cmd} ${args.slice(0, 3).join(" ")}: ${stderr || err.message}`)) : resolve(stdout)));
     child.stdin?.end(input ?? "");
   });
 }
@@ -70,13 +70,14 @@ describe.skipIf(!enabled)("V19 Kubernetes pieces in a real cluster", () => {
       { apiVersion: "v1", kind: "Namespace", metadata: { name: "v19-e2e" } },
       { apiVersion: "v1", kind: "Service", metadata: { name: "v19", namespace: "v19-e2e" }, spec: { ports: [{ name: "http", port: PORT, targetPort: PORT }] } },
       { apiVersion: "discovery.k8s.io/v1", kind: "EndpointSlice", metadata: { name: "v19-host", namespace: "v19-e2e", labels: { "kubernetes.io/service-name": "v19" } }, addressType: "IPv4", ports: [{ name: "http", port: PORT, protocol: "TCP" }], endpoints: [{ addresses: [HOST_IP] }] },
-      ...["e2e-approved", "e2e-refused", "e2e-flagger", "v19"].map((name) => ({ apiVersion: "v1", kind: "Namespace", metadata: { name } })),
+      ...["e2e-approved", "e2e-refused", "e2e-flagger", ADMISSION_NAMESPACE, "v19"].map((name) => ({ apiVersion: "v1", kind: "Namespace", metadata: { name } })),
       ...["e2e-approved", "e2e-refused"].map((namespace) => ({ apiVersion: "v1", kind: "Secret", metadata: { name: "v19-gate", namespace }, stringData: { key: KEY } })),
       { apiVersion: "v1", kind: "Secret", metadata: { name: "v19-agent", namespace: "v19" }, stringData: { "api-key": KEY } },
       { apiVersion: "v1", kind: "Secret", metadata: { name: "planted", namespace: "e2e-approved" }, stringData: { password: PLANTED.secret } },
       { apiVersion: "v1", kind: "ConfigMap", metadata: { name: "planted", namespace: "e2e-approved" }, data: { setting: PLANTED.config } },
     ]);
-    await run("helm", ["install", "v19-agent", AGENT_CHART, "-n", "v19", "--set", `clusterName=${CLUSTER}`, "--set", `v19Url=${V19_URL}`, "--set", "environment=staging", "--wait", "--timeout", "180s"]);
+    await run("helm", ["install", "v19-agent", AGENT_CHART, "-n", "v19", "--set", `clusterName=${CLUSTER}`, "--set", `v19Url=${V19_URL}`, "--set", "environment=staging",
+      "--set", "admission.enabled=true", "--set", "admission.mode=enforce", "--set", `admission.namespaces={${ADMISSION_NAMESPACE}}`, "--set", "admission.whenUnknown=deny", "--wait", "--timeout", "180s"]);
     note("setup", { gitHead, commit: COMMIT, hostIp: HOST_IP });
   }, 300_000);
 
@@ -195,4 +196,31 @@ describe.skipIf(!enabled)("V19 Kubernetes pieces in a real cluster", () => {
     expect(String((config?.spec?.data as Record<string, unknown> | undefined)?.setting)).toMatch(/^sha256:[0-9a-f]{64}$/);
     expect(objs.find((o) => o.kind === "Application" && o.name === "web-approved")?.revision).toBe(gitHead);
   }, 300_000);
+
+  it("the V19 admission guard refuses an image V19 never approved and lets the approved one in", async () => {
+    const deploy = (name: string, image: string) => run("kubectl", ["-n", ADMISSION_NAMESPACE, "create", "deployment", name, `--image=${image}`]).then(() => "created", (e: Error) => e.message);
+    // The guard refuses everything as "not known" until the agent's first report brings V19's policy back.
+    const approved = await until("the approved image to be let in", 180_000, async () => ((await deploy("web-approved", ADMISSION_APPROVED_IMAGE)) === "created" ? "created" : null));
+    const refused = await deploy("web-unapproved", "registry.example.com/shop/web:9.9.9-hotfix");
+    note("admission guard", { approved, refused: refused.slice(0, 400) });
+    expect(approved).toBe("created");
+    expect(refused).toContain("V19 admission guard");
+    expect(refused).toContain("not in a manifest V19 approved");
+    expect(await getJson("deployment", "web-unapproved", "-n", ADMISSION_NAMESPACE)).toBeNull();
+    const record = await until("the refusal to reach V19", 120_000, () => standIn.reports.flatMap((r) => r.report?.admissions ?? []).find((a) => a.decision === "denied" && a.name === "web-unapproved") ?? null);
+    expect(record).toMatchObject({ namespace: ADMISSION_NAMESPACE, kind: "Deployment", images: ["registry.example.com/shop/web:9.9.9-hotfix"] });
+  }, 400_000);
+
+  it("the V19 render step renders a real chart with helm in CI and V19 keeps it with no plain Secret value", async () => {
+    const out = await run("bash", [RENDER_SCRIPT, "helm", AGENT_CHART, "--set", "clusterName=kind-e2e", "--set", `v19Url=${V19_URL}`], undefined, {
+      V19_URL: standIn.url, V19_API_KEY: KEY, V19_REPOSITORY: REPOSITORY, V19_COMMIT: COMMIT,
+    });
+    const render = standIn.renders.at(-1);
+    note("render step", { answer: out.trim(), ok: render?.ok, objects: render?.upload?.objects, renderer: render?.upload?.renderer });
+    expect(render?.ok).toBe(true);
+    expect(render?.upload).toMatchObject({ repository: REPOSITORY, commit: COMMIT, renderer: "helm" });
+    expect(render!.upload!.objects).toBeGreaterThan(2);
+    expect(render!.upload!.manifests).toMatch(/kind: Deployment/);
+    expect(JSON.parse(out)).toMatchObject({ ok: true });
+  }, 120_000);
 });

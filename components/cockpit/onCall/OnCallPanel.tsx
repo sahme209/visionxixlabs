@@ -75,7 +75,7 @@ export function OnCallPanel({ initialPageId, initialTab }: { initialPageId?: str
   );
 }
 
-const SOURCE_LABELS: Record<string, string> = { production_guard: "Production guard", failed_deployment: "Failed deployments", v19_batch: "V19 Batch", batch_scheduler: "Other batch schedulers", reported: "Reported by a person" };
+const SOURCE_LABELS: Record<string, string> = { production_guard: "Production guard", failed_deployment: "Failed deployments", v19_batch: "V19 Batch", v19_hosting: "V19 Hosting", batch_scheduler: "Other batch schedulers", reported: "Reported by a person" };
 
 /** Alert noise over the last 30 days, every incident source: what paged, what was answered, what closed on its own. */
 function NoiseSection({ noise }: { noise: Noise | null | undefined }) {

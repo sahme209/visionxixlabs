@@ -13,6 +13,9 @@
  *   add_hosting_checks { serviceId }   (the V19 Hosting server-error and slow-response checks, no setup)
  *   save_status_page   { id?, slug, title, serviceIds, published }
  *   delete_status_page { id }
+ *   save_alerts        { email, slackUrl?, webhookUrl?, afterFailures }   where outage alerts go (URLs write-only)
+ *   test_alert         {}                                                 a test through every destination set
+ *   mute_service       { serviceId, minutes: 0|60|240|1440 }              quiet a service's outage alerts for planned work
  *   run_check          { id }        runs one check now (at most every 30 s) and returns its result
  *   roll_back          { serviceId } governed rollback of the live release to the one before, as you
  */
@@ -24,6 +27,7 @@ import type { OrgRole } from "@/lib/axiom/enums";
 import { resolveCockpitDeployActor } from "@/lib/hosting/cockpitDeployAuthority";
 import { deleteCheck, deleteService, deleteStatusPage, rollBackNow, runCheckNow, saveCheck, saveService, saveStatusPage, watchOverview } from "@/lib/watch/watchStore";
 import { probe } from "@/lib/watch/watchProbe";
+import { muteService, saveAlertSettings, sendTestAlert } from "@/lib/watch/watchOutageStore";
 import { governedWatchRollback } from "@/lib/watch/watchRollback";
 import { addHostingChecks, deleteMetricCheck, saveMetricCheck } from "@/lib/watch/watchMetricsServer";
 
@@ -74,6 +78,9 @@ export async function POST(req: NextRequest) {
       case "delete_metric_check": return (await deleteMetricCheck(ctx, str(body.serviceId), str(body.id))) ? NextResponse.json({ ok: true }, { headers: noStore }) : fail("not_found", 404);
       case "save_status_page": return done(await saveStatusPage(ctx, str(body.id) || null, body));
       case "delete_status_page": return (await deleteStatusPage(ctx, str(body.id))) ? NextResponse.json({ ok: true }, { headers: noStore }) : fail("not_found", 404);
+      case "save_alerts": return done(await saveAlertSettings(ctx, body));
+      case "test_alert": return done(await sendTestAlert(ctx));
+      case "mute_service": return done(await muteService(ctx, str(body.serviceId), Number(body.minutes)));
       case "run_check": {
         const r = await runCheckNow(ctx, str(body.id), probe);
         return r.ok ? NextResponse.json(r, { headers: noStore }) : fail(r.error, r.error === "not_found" ? 404 : 429);

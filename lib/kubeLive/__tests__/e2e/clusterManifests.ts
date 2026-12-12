@@ -12,6 +12,7 @@ const ROOT = join(__dirname, "..", "..", "..", "..");
 export const SHIPPED_GATE_JOB = join(ROOT, "deploy/kubernetes/v19-gate/argocd-presync-job.yaml");
 export const SHIPPED_FLAGGER = join(ROOT, "deploy/kubernetes/v19-gate/flagger-canary-webhook.yaml");
 export const AGENT_CHART = join(ROOT, "deploy/kubernetes/v19-agent");
+export const RENDER_SCRIPT = join(ROOT, "deploy/kubernetes/v19-render/render.sh");
 
 type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 

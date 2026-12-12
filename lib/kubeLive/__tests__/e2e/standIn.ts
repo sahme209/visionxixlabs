@@ -6,15 +6,22 @@
  * - POST /api/v1/gates/kubernetes: parseKubernetesWaiting + kubernetesAnswer (what the Argo CD PreSync Job asks)
  * - POST /api/v1/gates/flagger: parseFlaggerWebhook + kubernetesAnswer + flaggerStatus (Flagger confirm webhooks)
  * - POST /api/v1/kubernetes/agent/report: parseAgentReport (what the V19 Kubernetes agent sends)
+ * - POST /api/v1/kubernetes/rendered: parseRenderUpload (what the V19 render step sends from CI)
  * and serves a git repository over smart HTTP (`git http-backend`) at /git/ so Argo CD can sync from it.
  *
  * What it does NOT stand in for honestly: the decision itself. The test decides (`decide`), where V19 would
  * open a request and wait for a person. Database, approvals and audit have their own tests.
  */
+import { parseRenderUpload, type KubeRenderUpload } from "../../../kubeReview/kubeRender";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { spawn } from "node:child_process";
 import { flaggerStatus, kubernetesAnswer, parseFlaggerWebhook, parseKubernetesWaiting, type KubernetesDecision } from "@/lib/externalGates/kubernetesGate";
 import { parseAgentReport, type KubeAgentReport } from "@/lib/kubeLive/kubeLiveKernel";
+import { buildAdmissionPolicy } from "@/lib/kubeLive/admissionPolicy";
+
+/** The one image V19 "approved" for the guarded namespace in the admission guard case. */
+export const ADMISSION_APPROVED_IMAGE = "registry.example.com/shop/web:1.0.0";
+export const ADMISSION_NAMESPACE = "e2e-guarded";
 
 export interface GateAsk {
   at: string;
@@ -41,6 +48,7 @@ export interface StandIn {
   url: string;
   asks: GateAsk[];
   reports: AgentReportSeen[];
+  renders: Array<{ ok: boolean; error: string | null; upload: KubeRenderUpload | null }>;
   refusedAuth: number;
   decide(name: string, step: "rollout" | "promotion", decision: KubernetesDecision): void;
   close(): Promise<void>;
@@ -106,7 +114,7 @@ async function gitBackend(req: IncomingMessage, res: ServerResponse, root: strin
 
 export async function startStandIn(opts: { apiKey: string; gitRoot: string; host?: string; port?: number }): Promise<StandIn> {
   const decisions = new Map<string, KubernetesDecision>();
-  const asks: GateAsk[] = []; const reports: AgentReportSeen[] = [];
+  const asks: GateAsk[] = []; const reports: AgentReportSeen[] = []; const renders: StandIn["renders"] = [];
   const state = { refusedAuth: 0 };
   const authorized = (req: IncomingMessage, bodyKey?: unknown) => {
     const header = req.headers.authorization ?? (typeof bodyKey === "string" ? `Bearer ${bodyKey.trim()}` : "");
@@ -146,7 +154,18 @@ export async function startStandIn(opts: { apiKey: string; gitRoot: string; host
       reports.push({ at: new Date().toISOString(), ok: parsed.ok, error: parsed.ok ? null : parsed.error, report: parsed.ok ? parsed.value : null, raw });
       if (!parsed.ok) return json(res, 400, { ok: false, error: parsed.error });
       // The agent waits at least 10 seconds between reports; ask for the shortest so the test is quick.
-      return json(res, 200, { ok: true, clusterId: "e2e", objects: parsed.value.objects.length, intervalSeconds: 10 });
+      // Admission policy from V19's real kernel: one approved Deployment in the guarded namespace plus what runs.
+      const admission = parsed.value.wantsAdmission
+        ? buildAdmissionPolicy([{ kind: "Deployment", namespace: ADMISSION_NAMESPACE, spec: { template: { spec: { containers: [{ name: "web", image: ADMISSION_APPROVED_IMAGE }] } } } }], parsed.value.objects, "complete", new Date())
+        : undefined;
+      return json(res, 200, { ok: true, clusterId: "e2e", objects: parsed.value.objects.length, intervalSeconds: 10, ...(admission ? { admission } : {}) });
+    }
+    if (path === "/api/v1/kubernetes/rendered") {
+      if (!authorized(req)) return json(res, 401, { ok: false, error: "invalid_api_key" });
+      const parsed = parseRenderUpload(parsedBody);
+      renders.push({ ok: parsed.ok, error: parsed.ok ? null : parsed.error, upload: parsed.ok ? parsed.value : null });
+      if (!parsed.ok) return json(res, 400, { ok: false, error: parsed.error });
+      return json(res, 200, { ok: true, id: "e2e-render", objects: parsed.value.objects, digest: parsed.value.digest, sealedSecretValues: parsed.value.sealedSecretValues, replaced: false });
     }
     return json(res, 404, { ok: false, error: "not_found" });
   };
@@ -158,7 +177,7 @@ export async function startStandIn(opts: { apiKey: string; gitRoot: string; host
   const port = typeof address === "object" && address ? address.port : 0;
   return {
     url: `http://${host === "0.0.0.0" ? "127.0.0.1" : host}:${port}`,
-    asks, reports,
+    asks, reports, renders,
     get refusedAuth() { return state.refusedAuth; },
     decide: (name, step, decision) => { decisions.set(`${name}#${step}`, decision); },
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),

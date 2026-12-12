@@ -1,6 +1,7 @@
 /**
  * Words and shapes shared by the cockpit and desktop change-ticket screens. Browser-safe.
  */
+import type { TicketMetrics } from "./changeMetrics";
 import { TICKET_ERROR_TEXT } from "./ticketKernel";
 
 export { TICKET_ERROR_TEXT };
@@ -16,13 +17,15 @@ export interface TicketRow {
   /** Round 3. Optional so an older server's answer still reads as a normal change. */
   changeType?: string; emergencyReason?: string | null; standardChange?: { id: string; name: string } | null;
   review?: { userId: string; name: string; at: string; note: string } | null; reviewDueAt?: string | null; canReview?: boolean;
+  /** Last phase. The requester, an owner or an admin can move the window until a deploy is made under it. */
+  canReschedule?: boolean;
 }
 export interface StandardChangeRow {
   id: string; name: string; description: string | null; environmentId: string; environmentName: string; repositoryFullName: string | null;
   maxMinutes: number; rollbackPlan: string | null; state: string; proposedBy: string; approvedBy: string | null; canApprove: boolean; canRetire: boolean;
 }
 export interface TicketEnvironment { id: string; name: string; slug: string; production: boolean; requiresV19Ticket: boolean }
-export interface TicketList { now: string; me: string; environments: TicketEnvironment[]; tickets: TicketRow[]; needsYou: number; isAdmin?: boolean; standardChanges?: StandardChangeRow[] }
+export interface TicketList { now: string; me: string; environments: TicketEnvironment[]; tickets: TicketRow[]; needsYou: number; isAdmin?: boolean; standardChanges?: StandardChangeRow[]; metrics?: TicketMetrics }
 
 export interface SlotData { environment: { id: string; name: string }; slots: Array<{ start: string; end: string; failureNote: string | null }>; quietest: { start: string; end: string; failureNote: string | null } | null; ruleUnreadable: boolean; historyDeploys: number }
 
@@ -242,4 +245,25 @@ export function trackSummary(track: readonly TrackStep[]): string {
   const at = track.find((s) => s.state !== "done" && s.state !== "todo");
   const tail = !at ? "" : at.state === "current" ? `now ${at.label}` : at.state === "warn" ? `${at.label} with issues` : `stopped at ${at.label}`;
   return [done.length ? `${done.join(", ")} done` : "", tail].filter(Boolean).join("; ");
+}
+
+/** What moving the window would do, as the server worked it out (POST action "reschedule" with preview). */
+export interface ReschedulePreview {
+  key: string; state: string; risk: string; riskReasons: string[]; requiredApprovals: number; changeType: string;
+  approvalsKept: number; approvalsCleared: number; standardMisfit: string[];
+  conflicts: { freeze: string | null; outsideWindows: boolean; overlapping: string[] };
+}
+/** One sentence on what a move does to the ticket's approval, said before the person presses Move. */
+export function rescheduleHeadline(p: ReschedulePreview): string {
+  const risk = RISK_LABEL[p.risk] ?? p.risk;
+  if (p.conflicts.freeze) return `${risk}. That window overlaps a freeze (${p.conflicts.freeze}), so a deploy would be refused there.`;
+  if (p.state === "approved") return p.changeType === "standard" ? `${risk}. It still fits its standard change, so it stays approved.` : `${risk}. The new window is inside the approved one, so it stays approved.`;
+  const need = `${p.requiredApprovals} approval${p.requiredApprovals === 1 ? "" : "s"}`;
+  if (p.approvalsCleared > 0) return `${risk}. The approval${p.approvalsCleared === 1 ? "" : "s"} given for the old window won't count: it will need ${need} again.`;
+  if (p.standardMisfit.length) return `${risk}. It no longer fits its standard change, so it will need ${need}.`;
+  return `${risk}. It will need ${need}${p.approvalsKept ? ` (${p.approvalsKept} already given)` : ""}.`;
+}
+/** What to say once the move is saved. */
+export function rescheduledText(key: string, p: Pick<ReschedulePreview, "state" | "approvalsCleared">, start: string, end: string): string {
+  return `Moved ${key} to ${windowText(start, end)}; its slot on the deploy calendar moved with it.${p.state === "approved" ? " It is still approved." : p.approvalsCleared > 0 ? " It needs approval again, and the approvers were told." : ""}`;
 }

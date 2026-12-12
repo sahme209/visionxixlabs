@@ -6,7 +6,7 @@ vi.mock("@/lib/security/customerKeyServer", async () => {
 });
 vi.mock("server-only", () => ({}));
 import { authorizationHeader, finishConnectorOAuth, hashState, normalizeToken, oauthNeedsRefresh, openCredential, sealCredential, startConnectorOAuth } from "../connectorCredentials";
-import { completeOAuthCallback, connectCatalogConnector, connectCustomServer, disconnectServer, listWorkspaceConnectors, requestConnector, setConnectorMode, type ConnectorRepo, type PolicyRow, type ServerRow } from "../connectorService";
+import { completeOAuthCallback, connectCatalogConnector, connectCustomServer, disconnectServer, listWorkspaceConnectors, requestConnector, setConnectorMode, setToolRule, type ConnectorRepo, type PolicyRow, type ServerRow } from "../connectorService";
 import { findConnectorForAgent } from "../agentConnectorFinder";
 import type { McpCheckResult } from "@/lib/integrations/mcp/mcpConnectionCheck";
 
@@ -97,6 +97,28 @@ describe("connector service", () => {
     const list = await listWorkspaceConnectors(repo, admin);
     expect(list.connectors.find((c) => c.id === "linear")).toMatchObject({ state: "connected", mode: "reads", toolCount: 2 });
     expect(JSON.stringify(list)).not.toContain("credential");
+  });
+  it("per-tool rules: admins switch a tool off or make it ask, and a re-check keeps both", async () => {
+    const { repo, servers } = memoryRepo(); const audit = vi.fn(async () => {});
+    await connectCatalogConnector(repo, admin, { connectorId: "linear", token: "lin_api_1234567890" }, { audit, check: async () => ok() });
+    const serverId = servers[0].id;
+    expect(await setToolRule(repo, member, { serverId, tool: "create_issue", rule: "off" }, { audit })).toEqual({ ok: false, error: "workspace_admin_required" });
+    expect(await setToolRule(repo, admin, { serverId, tool: "nope", rule: "off" }, { audit })).toEqual({ ok: false, error: "tool_unknown" });
+    expect(await setToolRule(repo, admin, { serverId, tool: "create_issue", rule: "maybe" }, { audit })).toEqual({ ok: false, error: "rule_invalid" });
+    expect(await setToolRule(repo, admin, { serverId: "srv_other", tool: "create_issue", rule: "off" }, { audit })).toEqual({ ok: false, error: "connector_not_found" });
+    expect(await setToolRule(repo, admin, { serverId, tool: "create_issue", rule: "off" }, { audit })).toEqual({ ok: true, tool: "create_issue", rule: "off" });
+    expect(await setToolRule(repo, admin, { serverId, tool: "list_issues", rule: "ask" }, { audit })).toMatchObject({ ok: true });
+    expect(servers[0]).toMatchObject({ allowedTools: ["list_issues"], askTools: ["list_issues"] });
+    expect(audit).toHaveBeenCalledWith("connector.policy_update", `workspace_mcp_server:${serverId}`, { tool: "create_issue", rule: "off" });
+    const view = (await listWorkspaceConnectors(repo, admin)).connectors.find((c) => c.id === "linear");
+    expect(view?.tools).toEqual([{ name: "list_issues", readOnly: true, rule: "ask" }, { name: "create_issue", readOnly: false, rule: "off" }]);
+    // The server now lists a new tool: it starts on; the switched-off one stays off and Ask stays.
+    await connectCatalogConnector(repo, admin, { connectorId: "linear", token: "lin_api_1234567890" }, { audit, check: async () => ok(["list_issues", "create_issue", "delete_issue"]) });
+    expect(servers[0]).toMatchObject({ allowedTools: ["list_issues", "delete_issue"], askTools: ["list_issues"] });
+    // Back on: it follows the connector's rule again.
+    await setToolRule(repo, admin, { serverId, tool: "create_issue", rule: "on" }, { audit });
+    await setToolRule(repo, admin, { serverId, tool: "list_issues", rule: "on" }, { audit });
+    expect(servers[0]).toMatchObject({ allowedTools: ["list_issues", "delete_issue", "create_issue"], askTools: [] });
   });
   it("starts a browser sign-in when the server asks for it, then finishes from the callback", async () => {
     const { repo, servers } = memoryRepo(); const check = vi.fn(async (_u: string, d?: { authorization?: string }) => (d?.authorization ? ok() : needsCreds));

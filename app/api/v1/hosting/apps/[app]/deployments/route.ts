@@ -26,10 +26,11 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-const STATUS: Record<string, number> = { app_not_found: 404, uploads_need_server_builds: 409, no_preview_server: 409, upload_empty: 400, upload_too_large: 413, upload_not_gzip: 415, upload_not_tar: 415, hosting_unavailable: 503 };
+const STATUS: Record<string, number> = { app_not_found: 404, uploads_need_server_builds: 409, no_preview_server: 409, upload_empty: 400, upload_too_large: 413, upload_not_gzip: 415, upload_not_tar: 415, hosting_unavailable: 503, worker_no_address: 409 };
 const MESSAGE: Record<string, string> = {
   uploads_need_server_builds: "This app runs images built in CI. Folder deploys need an app that V19 builds on the server (Automatic or Dockerfile).",
   no_preview_server: "The app has no active preview server. Pick one under Hosting → the app → Settings.",
+  worker_no_address: "This app runs as a background worker, which has no web address, so it has no folder deploys. Deploy it to an environment instead.",
   upload_too_large: "The folder is larger than 50 MB compressed (200 MB unpacked). Add a .v19ignore to leave out build output and dependencies.",
 };
 

@@ -96,6 +96,13 @@ const NEWEST_PAYMENTS = 12;
 const ALL_PAYMENTS = 200;
 const BILLING_TABS = new Set(["overview", "usage", "credits", "invoices"]);
 
+const OVERAGE_WORDS: Record<string, string> = {
+  hard_stop: "AI requests stop until you add credit. Nothing is charged beyond what you prepaid.",
+  soft_warn: "You get a warning, and AI requests keep running.",
+  metered_billing: "AI requests keep running and the extra is billed at the listed rate.",
+  custom_contract: "Requests follow the terms in your contract.",
+};
+
 export default async function ControlUsageBillingPage({ searchParams }: { searchParams?: Promise<{ billing?: string | string[]; credit_checkout?: string | string[]; tab?: string | string[]; spendMonth?: string | string[]; receiptMonth?: string | string[]; payments?: string | string[] }> }) {
   const params = await searchParams;
   // Billing emails link straight to a tab (?tab=invoices opens the billing portal section).
@@ -219,8 +226,8 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
     <div className="ub-hero">
       <BalanceCard label={billing.publicPlanId ? "AI allowance remaining" : "Included AI allowance remaining"} period={monthName} figures={figures} runway={runway}>
         {allowance.available && <>
-          <p className="ub-note">{money(allowance.poolCents)} current account allowance · {money(allowance.heldCents)} held for unresolved requests</p>
-          <details><summary>Allowance policy</summary><p className="mt-2">Current reservation policy: {allowance.overagePolicy.replaceAll("_", " ")}. This snapshot is not spend authorization; access, request limits and billing safeguards still apply. {isolated ? "This isolated account uses the versioned public TEST catalog; this is not a production entitlement." : billing.publicPlanId ? `Credits follow the verified ${billing.publicPlanId} contract${billing.creditPeriodStart && billing.creditPeriodEnd ? ` from ${billing.creditPeriodStart.slice(0,10)} to ${billing.creditPeriodEnd.slice(0,10)}` : ""}; purchased credits retain their original expiry.` : "Current account allowance is separate from new subscription catalog terms."}</p></details>
+          <p className="ub-note">{money(allowance.poolCents)} current account allowance · {money(allowance.heldCents)} held for requests still running</p>
+          <details><summary>What happens when it runs out</summary><p className="mt-2">{OVERAGE_WORDS[allowance.overagePolicy] ?? "Requests follow your account's agreed terms when the allowance runs out."} Request limits and spending safeguards still apply. {isolated ? "This is a test account on the public test catalog, not a real plan." : billing.publicPlanId ? `Your plan's credit${billing.creditPeriodStart && billing.creditPeriodEnd ? ` runs from ${billing.creditPeriodStart.slice(0,10)} to ${billing.creditPeriodEnd.slice(0,10)}` : " follows your plan"}; credit you bought keeps its own expiry date.` : "This allowance is separate from the plans on sale today."}</p></details>
         </>}
       </BalanceCard>
       <StatementCard statement={statement} range={`1–${now.getUTCDate()} ${monthShort} · UTC`} />
@@ -248,10 +255,10 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
     <dl className="ub-card ub-facts" aria-label="Activity this month">
       <div><dt>Members</dt><dd>{unavailable ? "Unavailable" : members}</dd><dd>No per-member charge</dd></div>
       <div><dt>Deployment records this month</dt><dd>{deploymentUnavailable ? "Unavailable" : deployment.used}</dd>{isolated && <p>Deployment activity is unavailable in this isolated test environment.</p>}</div>
-      <div><dt>Gateway calls</dt><dd>{unavailable ? "Unavailable" : usage.calls}</dd>{!unavailable && <dd>{usage.pendingCalls} awaiting cost settlement</dd>}</div>
+      <div><dt>AI requests</dt><dd>{unavailable ? "Unavailable" : usage.calls}</dd>{!unavailable && <dd>{usage.pendingCalls} still being priced</dd>}</div>
       <div><dt>Input tokens</dt><dd>{unavailable ? "Unavailable" : usage.inputTokens.toLocaleString()}</dd></div>
       <div><dt>Output tokens</dt><dd>{unavailable ? "Unavailable" : usage.outputTokens.toLocaleString()}</dd></div>
-      <div><dt>Applied paid top-ups</dt><dd>{allowance.available ? money(allowance.addOnCents) : "Unavailable"}</dd></div>
+      <div><dt>Credit bought and added</dt><dd>{allowance.available ? money(allowance.addOnCents) : "Unavailable"}</dd></div>
     </dl>
 
     <ReceiptCard receipt={receipt} month={isolated ? spendMonth(null, now)! : pickedReceiptMonth} choices={isolated ? [] : spendMonthChoices(now)} canDownload={!isolated && context.roles.some((role) => role === "owner" || role === "admin")} />

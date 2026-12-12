@@ -145,7 +145,7 @@ export async function readNeedsYou(identity: VerifiedDesktopIdentity, signal: Ab
     gaps.forEach(gap => items.push(guardItem(gap)));
   }
   if (decisions?.ok) {
-    const lists = { access: decisions.data.access ?? undefined, changeTickets: decisions.data.changeTickets ?? undefined, batch: decisions.data.batch ?? undefined };
+    const lists = { access: decisions.data.access ?? undefined, changeTickets: decisions.data.changeTickets ?? undefined, batch: decisions.data.batch ?? undefined, releasePauses: decisions.data.releasePauses ?? undefined };
     result.decisions = decisionCount(lists);
     allDecisions(lists).forEach(item => items.push(decisionItem(item)));
   }
