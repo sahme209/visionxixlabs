@@ -13,6 +13,8 @@ export interface GrowAccount {
   recent: number;
   prior: number;
   paid12mCents: number;
+  /** The feature this workspace used most in the last 30 days, when feature use was read. */
+  topFeature?: { label: string; last30: number };
 }
 export interface RoomToGrow {
   /** Paying, use clearly rising: largest payers first. */
@@ -24,7 +26,10 @@ export interface RoomToGrow {
 
 const paid = (r: CustomerRow) => Math.max(0, Number.isFinite(r.paid12mCents) ? r.paid12mCents : 0);
 const events = (v: number | undefined) => (Number.isFinite(v) && (v as number) > 0 ? Math.floor(v as number) : 0);
-const account = (r: CustomerRow): GrowAccount => ({ organizationId: r.organizationId, recent: events(r.activity?.recent), prior: events(r.activity?.prior), paid12mCents: paid(r) });
+const account = (r: CustomerRow): GrowAccount => ({
+  organizationId: r.organizationId, recent: events(r.activity?.recent), prior: events(r.activity?.prior), paid12mCents: paid(r),
+  ...(r.topFeature && r.topFeature.last30 > 0 ? { topFeature: { label: r.topFeature.label, last30: r.topFeature.last30 } } : {}),
+});
 const usd = (cents: number) => `$${Math.round(cents / 100).toLocaleString("en-US")}`;
 const ws = (n: number, kind: string) => `${n} ${kind} workspace${n === 1 ? "" : "s"}`;
 

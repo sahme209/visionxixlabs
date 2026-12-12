@@ -85,8 +85,14 @@ jobs:
           HOST: ${{ secrets.V19_SERVER_HOST }}
           LIVE_DOMAIN: ${{ vars.V19_SERVER_LIVE_DOMAIN || 'visionxixlabs.com' }}
           CUTOVER: ${{ vars.V19_SERVER_CRON_ENABLED == 'true' }}
+          PRODUCTION_HOSTS: ${{ vars.V19_SERVER_PRODUCTION_HOSTS || 'next.visionxixlabs.com' }}
+          STAGING_HOSTS: ${{ vars.V19_SERVER_STAGING_HOSTS || 'staging.visionxixlabs.com' }}
         run: |
           set -euo pipefail
+          # The web addresses each slot answers on (Caddy). At the cutover only these variables change.
+          hosts_re='^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(, [a-z0-9]([a-z0-9.-]*[a-z0-9])?)*$'
+          [[ "$PRODUCTION_HOSTS" =~ $hosts_re && "$STAGING_HOSTS" =~ $hosts_re ]] \
+            || { echo "::error::V19_SERVER_PRODUCTION_HOSTS and V19_SERVER_STAGING_HOSTS must be host names separated by ', ' (e.g. 'visionxixlabs.com, www.visionxixlabs.com')."; exit 1; }
           [[ "$REGISTRY" =~ ^[a-z0-9.-]+(:[0-9]+)?$ && "$IMAGE" =~ ^[a-z0-9.:-]+/[a-z0-9._/-]+$ && "$REGISTRY_USER" =~ ^[A-Za-z0-9._-]+(\[bot\])?$ ]] \
             || { echo "::error::V19_IMAGE_REGISTRY, V19_IMAGE_PATH or V19_REGISTRY_USER is not a plain registry host, image path or user name."; exit 1; }
           case "$STAGE" in
@@ -99,6 +105,9 @@ jobs:
             # The hidden copy has no visitors, so it doesn't need server-production's second approver.
             # Once the slot can be live, it does: refuse and send the release to server-production.
             [ "${CUTOVER:-}" != true ] || { echo "::error::Scheduled jobs are on for the production slot (cutover). Release to server-production instead."; exit 1; }
+            if grep -qxF "${LIVE_DOMAIN:-visionxixlabs.com}" <<<"${PRODUCTION_HOSTS//, /$'\n'}"; then
+              echo "::error::The production slot answers on ${LIVE_DOMAIN:-visionxixlabs.com} (V19_SERVER_PRODUCTION_HOSTS). Release to server-production instead."; exit 1
+            fi
             addrs=$(getent ahosts "${LIVE_DOMAIN:-visionxixlabs.com}" | awk '{print $1}' | sort -u) || addrs=""
             [ -n "$addrs" ] || { echo "::error::Could not resolve ${LIVE_DOMAIN:-visionxixlabs.com}, so V19 can't tell whether the production slot is live. Release to server-production instead."; exit 1; }
             if [ -n "${HOST:-}" ] && grep -qxF "$HOST" <<<"$addrs"; then
@@ -218,6 +227,12 @@ jobs:
           ssh v19-server 'install -d -m 750 /opt/v19 /opt/v19/sites'
           scp -q deploy/server/docker-compose.yml deploy/server/Caddyfile deploy/server/deploy.sh v19-server:/opt/v19/
           ssh v19-server 'chmod 750 /opt/v19/deploy.sh && cd /opt/v19 && umask 077 && touch .env production.env staging.env'
+      - name: Web addresses on the server (V19_SERVER_PRODUCTION_HOSTS, V19_SERVER_STAGING_HOSTS)
+        env:
+          PRODUCTION_HOSTS: ${{ vars.V19_SERVER_PRODUCTION_HOSTS || 'next.visionxixlabs.com' }}
+          STAGING_HOSTS: ${{ vars.V19_SERVER_STAGING_HOSTS || 'staging.visionxixlabs.com' }}
+        # Checked in preflight; deploy.sh checks them again and restarts Caddy only when they changed.
+        run: ssh v19-server "/opt/v19/deploy.sh hosts '$PRODUCTION_HOSTS' '$STAGING_HOSTS'"
       - name: Settings for ${{ needs.preflight.outputs.slot }} (values are never printed)
         env:
           # vercel (today): Vercel's production settings. compare: still Vercel, and reports which settings

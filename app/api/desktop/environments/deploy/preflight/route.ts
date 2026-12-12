@@ -15,7 +15,7 @@ import { AWS_ECS_DEPLOY_WORKFLOW_FILENAME } from "@/lib/releaseops/awsEcsDeployW
 import { workflowVariablesEnabled } from "@/lib/releaseops/deploymentConfigSnapshot";
 import { observeDeploymentExecution } from "@/lib/releaseops/observeDeploymentExecution";
 import { readDeployProcessAt, runnerTargetFor } from "@/lib/runnerDeploy/runnerDeployStore";
-import { deployProcessMessage } from "@/lib/runnerDeploy/runnerDeployKernel";
+import { deployProcessMessage, runnerServersNotReadyMessage } from "@/lib/runnerDeploy/runnerDeployKernel";
 import { NextResponse, type NextRequest } from "next/server";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
 import { prisma } from "@/lib/db";
@@ -112,7 +112,7 @@ export async function POST(request: NextRequest): Promise<Response> {
   if (!imageTarget && !workflowTarget && !runnerTarget && (!target || target.organizationId !== organizationId)) {
     return NextResponse.json({ ok: false, error: "deployment_target_not_configured" }, { status: 409 });
   }
-  if (runnerTarget && !runnerTarget.serverReady) return NextResponse.json({ ok: false, error: "runner_server_not_ready", message: `The V19 Runner server ${runnerTarget.serverName} for this environment is not connected or has jobs switched off (cockpit → Runners).` }, { status: 409 });
+  if (runnerTarget && !runnerTarget.serverReady) return NextResponse.json({ ok: false, error: "runner_server_not_ready", message: runnerServersNotReadyMessage(runnerTarget.notReady) }, { status: 409 });
   const archived = await archivedTenantOf(organizationId, environment.tags).catch(() => undefined);
   if (archived === undefined) return NextResponse.json({ ok: false, error: "tenants_unavailable" }, { status: 503 });
   if (archived) return NextResponse.json({ ok: false, error: "tenant_archived", tenant: archived }, { status: 409 });
@@ -339,7 +339,7 @@ export async function POST(request: NextRequest): Promise<Response> {
       ...(bypassAgreed ? { bypassAgreed } : {}),
       databaseChanges,
       deployMode: imageTarget ? "image" : workflowTarget ? "workflow" : runnerTarget ? "runner" : "restart",
-      ...(runnerTarget && runnerSteps ? { runner: { server: runnerTarget.serverName, steps: runnerSteps } } : {}),
+      ...(runnerTarget && runnerSteps ? { runner: { server: runnerTarget.serverName, steps: runnerSteps, ...(runnerTarget.servers.length > 1 ? { servers: runnerTarget.servers.map((server) => server.name), rollout: runnerTarget.rolloutLabel } : {}) } } : {}),
       ...(ticketRule && ticketRule !== "unreadable" ? { changeTicketRequired: ticketRule.provider } : {}),
       ...(workflowTarget ? { workflowFile: workflowTarget.workflowFile } : {}),
       ...(sbomChange ? { sbomChange } : {}),
