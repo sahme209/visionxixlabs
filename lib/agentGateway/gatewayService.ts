@@ -11,6 +11,8 @@ import { evaluateChangeWindow, parseChangeWindowRule } from "@/lib/releaseops/en
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
 import { gatewayGuardStep, guardPolicyFor } from "@/lib/guard/guardKernel";
+import { gatewayTargetRepository, runSlotGate } from "@/lib/deployCalendar/calendarStore";
+import { resolveApiKeyOwner } from "@/lib/security/apiKeyOwner";
 import { guardReport } from "@/lib/guard/guardServer";
 import {
   APPROVAL_TTL_MS, FREEZE_BLOCKED, approverSteering, applyEnvironmentFreeze, applyProductionFreeze, isEnvironment, evaluateGatewayPolicyWithImpact, gatewayActionDigest, isOutcome, mayProceed, parseGatewayAction,
@@ -188,6 +190,19 @@ export async function getGatewayRequest(caller: GatewayCaller, id: string) {
         if (!step.proceed) return { ...view, mayProceed: false, reason: step.reason, guard: { message: step.message, rules: step.rules } };
         if (step.fixForward) return { ...view, guardFixForward: true };
       }
+    }
+    // Deploy calendar: an environment that takes deploys only in a booked slot holds this deploy too, until a
+    // slot that covers it is open (one naming its repository, or the open slot of the person who approved it or
+    // owns the key). Checked each time the agent or the waiting tool asks; unreadable holds. It waits, never fails.
+    if (row.environmentId && row.actionKind === "deploy") {
+      const run = { organizationId: caller.organizationId, environmentId: row.environmentId, repositoryFullName: gatewayTargetRepository(row.target) ?? null, what: "This deploy", now };
+      let slot = await runSlotGate({ ...run, personIds: [row.decidedByUserId, row.firstApproverUserId] });
+      // Only when that didn't cover it: the key's owner may hold the slot (the person a pipeline books as).
+      if (!slot.ok && slot.error === "deploy_slot_required") {
+        const owner = await resolveApiKeyOwner(caller.organizationId, row.apiKeyId).catch(() => undefined);
+        if (owner?.userId) slot = await runSlotGate({ ...run, personIds: [owner.userId] });
+      }
+      if (!slot.ok) return { ...view, mayProceed: false, reason: "deploy_slot_holds" as const, slot: { message: slot.message } };
     }
   }
   return view;

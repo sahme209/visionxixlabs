@@ -11,6 +11,8 @@ import { codeIssuePath, codeIssuesPath, codePullPath } from "@/lib/integrations/
 import { loadIssue } from "@/lib/integrations/forgejo/forgejoIssues";
 import type { CodeIssueEvent } from "@/lib/integrations/forgejo/forgejoCodeClient";
 import { codePageContext, SEGMENT } from "../../../../codeAccess";
+import { ReactionBar } from "@/components/cockpit/code/CodeCollabBits";
+import { readReactions } from "@/lib/integrations/forgejo/collaborationStore";
 
 export const dynamic = "force-dynamic";
 
@@ -56,7 +58,7 @@ export default async function CodeIssuePage({ params }: { params: Promise<{ owne
   const { owner, repo, number: rawNumber } = await params;
   const number = Number.parseInt(rawNumber, 10);
   if (!SEGMENT.test(owner) || !SEGMENT.test(repo) || !Number.isInteger(number) || number < 1 || String(number) !== rawNumber) notFound();
-  const { organizationId } = await codePageContext(codeIssuePath(owner, repo, number));
+  const { organizationId, userId } = await codePageContext(codeIssuePath(owner, repo, number));
   const loaded = await loadIssue(organizationId, owner, repo, number).catch(() => ({ ok: false as const, error: "forgejo_api_failed" as const }));
   if (!loaded.ok) return <CodeUnavailable title={`${owner}/${repo}#${number}`} message={FORGEJO_ERROR_TEXT[loaded.error] ?? FORGEJO_ERROR_TEXT.forgejo_api_failed} action={{ href: codeIssuesPath(owner, repo), label: "Back to issues" }} />;
   const { issue, labels, meta, botLogin, assignable, milestones } = loaded.data;
@@ -67,6 +69,8 @@ export default async function CodeIssuePage({ params }: { params: Promise<{ owne
   const shownLogin = (login: string) => (botLogin && login.toLowerCase() === botLogin ? "V19" : login);
   const participants = [...new Set([openedInV19?.name ?? shownLogin(issue.authorLogin), ...events.filter((event) => event.kind === "comment").map((event) => event.kind === "comment" ? shownLogin(commentAuthor(event.login, event.body, botLogin).author) : "")])].filter((name) => name && name !== "V19");
   const opener = commentAuthor(issue.authorLogin, issue.body, botLogin);
+  const reactions = await readReactions(organizationId, loaded.data.repository.id, [`issue:${issue.number}`, ...events.flatMap((event) => (event.kind === "comment" ? [`comment:${event.id}`] : []))], userId);
+  const reactionsFor = (subject: string) => (reactions ? reactions[subject] ?? [] : null);
 
   return (
     <div className="space-y-4">
@@ -85,6 +89,7 @@ export default async function CodeIssuePage({ params }: { params: Promise<{ owne
           <article className="overflow-hidden rounded-xl border border-white/10">
             <header className="border-b border-white/10 bg-white/[0.03] px-4 py-2 text-[12px] text-zinc-400"><span className="font-medium text-zinc-200">{openedInV19?.name ?? opener.author}</span> opened this {relativeTime(issue.createdAt)}</header>
             <div className="px-4 py-4">{(openedInV19?.body ?? issue.body).trim() ? <CodeMarkdown source={openedInV19?.body ?? issue.body} /> : <p className="cockpit-empty-line">No description provided.</p>}</div>
+            <div className="border-t border-white/5 px-4 py-2"><ReactionBar repository={repository} subject={`issue:${issue.number}`} initial={reactionsFor(`issue:${issue.number}`)} /></div>
           </article>
 
           <ol className="space-y-3 border-l border-white/10 pl-5">
@@ -97,6 +102,7 @@ export default async function CodeIssuePage({ params }: { params: Promise<{ owne
                     <article className="overflow-hidden rounded-xl border border-white/10">
                       <header className="flex items-center gap-2 border-b border-white/10 bg-white/[0.03] px-4 py-2 text-[12px] text-zinc-400"><span className="font-medium text-zinc-200">{shown.author}</span>{shown.viaV19 && <Pill tone="sky">via V19</Pill>}<span>commented {relativeTime(event.at)}</span></header>
                       <div className="px-4 py-3"><CodeMarkdown source={shown.body} /></div>
+                      <div className="border-t border-white/5 px-4 py-2"><ReactionBar repository={repository} subject={`comment:${event.id}`} initial={reactionsFor(`comment:${event.id}`)} /></div>
                     </article>
                   </li>
                 );

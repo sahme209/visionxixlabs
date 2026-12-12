@@ -71,6 +71,12 @@ export interface LaneClaim {
    * from the calendar on every read, never stored: a slot holder waits only behind rollbacks.
    */
   inSlot?: boolean;
+  /**
+   * The environment takes deploys only in a booked slot and no open slot covers this run (deploy
+   * calendar round 5). Set by the store on every read, never stored. A held run keeps its place but is
+   * passed over: it gets no turn and is not cleared until a slot that covers it opens.
+   */
+  slotHeld?: boolean;
 }
 
 export interface LaneSettings {
@@ -156,10 +162,10 @@ export function laneStep(claims: readonly LaneClaim[], settings: LaneSettings, n
     if (!holder) holder = c;
   }
   if (holder) {
-    if (holder.state === "turn" && clearsItself(holder)) actions.push({ kind: "clear", claimId: holder.id });
+    if (holder.state === "turn" && clearsItself(holder) && !holder.slotHeld) actions.push({ kind: "clear", claimId: holder.id });
     return actions;
   }
-  const next = open.find((c) => c.state === "waiting");
+  const next = open.find((c) => c.state === "waiting" && !c.slotHeld);
   if (next) {
     actions.push({ kind: "turn", claimId: next.id });
     if (clearsItself(next)) actions.push({ kind: "clear", claimId: next.id });
@@ -337,6 +343,8 @@ export interface LaneBoardEntry {
   position: number | null;
   /** Deploying in their own booked slot (they go ahead of everyone but rollbacks). Missing from older servers. */
   inSlot?: boolean;
+  /** Waiting for a booked slot that covers it (the environment needs one). Missing from older servers. */
+  slotHeld?: boolean;
   /** Minutes since they asked (waiting) or started/got their turn (holder). */
   minutes: number;
   mine: boolean;
@@ -365,7 +373,7 @@ export function boardEnvironment(input: { environmentId: string; name: string; s
   const holderClaim = ordered.find(isHolding) ?? null;
   const entry = (c: LaneClaim, position: number | null): LaneBoardEntry => ({
     claimId: c.id, state: c.state, source: c.source, actorLabel: c.actorLabel, repositoryFullName: c.repositoryFullName, ref: c.ref, runId: c.runId, provider: c.provider ?? null, isRollback: c.isRollback,
-    position, inSlot: Boolean(c.inSlot), minutes: minutesSince(position === null ? (c.startedAt ?? c.turnAt ?? c.requestedAt) : c.requestedAt, now),
+    position, inSlot: Boolean(c.inSlot), slotHeld: Boolean(c.slotHeld), minutes: minutesSince(position === null ? (c.startedAt ?? c.turnAt ?? c.requestedAt) : c.requestedAt, now),
     mine: Boolean(viewerUserId && c.actorUserId === viewerUserId),
   });
   const queue = ordered.filter((c) => c.state === "waiting").map((c, i) => entry(c, i + 1));
@@ -487,6 +495,11 @@ export function parseProtectionRuleRequest(payload: unknown): ProtectionRuleRequ
 }
 
 /** A completed `workflow_run` webhook: which run in which repository finished, and how. */
+/** Did the run this "finished" lane event is about succeed? Only from V19's own wording; unknown is no. */
+export function runFinishedWell(detail: string | null | undefined): boolean {
+  return typeof detail === "string" && / finished(?: in [A-Za-z ]+)?; the lane is free$/.test(detail);
+}
+
 export function parseWorkflowRunCompleted(payload: unknown): { repositoryFullName: string; runId: string; conclusion: string | null } | null {
   if (!payload || typeof payload !== "object") return null;
   const p = payload as Record<string, unknown>;

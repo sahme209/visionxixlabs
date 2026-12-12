@@ -1,6 +1,6 @@
 # Preview window: look at a release before you approve it
 
-Last reviewed: 2026-12-08
+Last reviewed: 2026-12-12
 
 ## Why it exists
 
@@ -101,6 +101,20 @@ The line is worked out from the recorded looks each time it is shown (`lookSumma
 **In the cockpit.** Governance → Preview window → "What has been seen running" lists the workspace's looks by what they were for, newest first: one line per approval, pull request or Agent gateway request (for example "Pull request #7 in acme/web" and under it "Seen running by Lee, 3 min ago, serving this commit."), with every look, its pages and its pictures one press away (`groupLooksBySubject`). A pull request there is compared with the newest commit anyone looked at, so a look before a later push is counted as an earlier one. The dot is green when a look saw the commit, amber only when the address was serving something else, and grey when V19 cannot know. The Agent gateway page says each request's looks the same way, and each look keeps when it happened against the decision (before it, after it was approved, after the agent reported). A look at an agent's request records that someone opened that environment's address, never what the agent changed.
 
 **On the pull request lists.** Desktop Repositories → Pull requests and cockpit Code (GitHub) carry the same fact in a few words under each open pull request someone has looked at (`LookSummary.short`: "Dana and you saw this commit running, 4 min ago.", "Dana looked 5 min ago, but it was serving another commit.", "Lee looked 5 min ago, but V19 can't say which commit it was serving.", "Only seen at an earlier commit, by Dana, 2 h ago."), people first so a row reads at a glance, coloured by `lookTone`: green only for a look at its current head, amber only when the address was serving something else, grey otherwise. The looks for the whole list come from one query (`listPreviewVisitsForPulls`, the same rows the pull request page counts) and are summarised for the reader on the server, so "you" means the person reading. A pull request nobody has looked at shows nothing on the list: "Nobody has seen this running yet." stays on the pull request page, beside the button to look. If the looks can't be read, the list still shows without them.
+
+## Say what you checked
+
+A path list says where someone went, not what they made sure of. After a look, the person can add a short note in their own words ("checkout totals with tax, the mobile menu"), like a reviewer's comment on a preview:
+
+- Right after Done looking, the desktop asks "What did you check?" with the box already open. It is optional: closing it records nothing more.
+- Later, "Say what you checked" (or "Change your note") sits under your own look for a day after it ended. Only the person who looked can write or change it; the Agent's checks and other people's looks have no box.
+- A note is at most 280 characters, kept on one line. A note that looks like a password, key or token is refused ("Notes are kept as evidence, so leave it out"), because notes go into the audit log and the evidence pack.
+- Saving or removing a note is audited as `preview.note_recorded` with the words before and after.
+- The note shows under the look everywhere looks are listed ("Dana checked: the mobile menu"), in the desktop and in the cockpit (Governance → Preview window, the pull request page and the Agent gateway page).
+- When you use your look as your reason, the note comes with it: "Saw it running on staging.acme.com, serving this commit. Checked: checkout totals with tax". You can still edit the reason before deciding.
+- In the release evidence pack the look carries `note`, the timeline line ends "; checked: …" and `previews.csv` has a `note` column. A look with no note has no `note` field, so packs without notes are unchanged.
+
+A note is the person's own account of what they checked. V19 records it; it never checks it, and it never makes a look required.
 
 ## Pictures of the pages
 
