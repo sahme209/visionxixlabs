@@ -1,4 +1,4 @@
-import {expect,it,vi} from 'vitest';
+import {describe,expect,it,vi} from 'vitest';
 import {readUsageRecords,usageCsv} from '../usageRecords';
 const now=new Date('2026-10-22T12:00:00Z');
 it('scopes the bounded ledger read and filters to the authenticated organization',async()=>{
@@ -18,4 +18,13 @@ it('uses an extra record only to establish pagination',async()=>{
 it('escapes spreadsheet formulas and CSV separators without exporting private fields',()=>{
  const csv=usageCsv({month:'2026-10',offset:0,hasMore:false,rows:[{id:'one',createdAt:now.toISOString(),provider:'=HYPERLINK("secret")',model:'a,b',status:'pending',inputTokens:1,outputTokens:2,settledCents:null}]});
  expect(csv).toContain('"\'=HYPERLINK(""secret"")"');expect(csv).toContain('"a,b"');expect(csv).toContain('pending');expect(csv).not.toContain('organizationId');
+});
+
+describe("usage records: hosted test runs", () => {
+  it("names V19-hosted test runs instead of showing an internal provider id", async () => {
+    const { usageLabel } = await import("../usageRecords");
+    expect(usageLabel("v19_hosted_runner", "fast")).toEqual({ provider: "V19-hosted runner", model: "Test run, Fast (8 CPUs)" });
+    expect(usageLabel("v19_hosted_runner", "standard").model).toBe("Test run, Standard (4 CPUs)");
+    expect(usageLabel("anthropic", "claude")).toEqual({ provider: "anthropic", model: "claude" });
+  });
 });

@@ -5,6 +5,7 @@ import "server-only";
  * that hash, never the password.
  */
 import { randomBytes } from "node:crypto";
+import { forgetDiskBackups } from "@/lib/hosting/hostingDiskBackupStore";
 import { hash } from "bcryptjs";
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
@@ -280,9 +281,9 @@ export async function setDisk(ctx: Ctx, appId: string, raw: unknown): Promise<{ 
     prisma.hostingTarget.findMany({ where: { appId: app.id, organizationId: ctx.organizationId }, select: { instances: true, canarySteps: true } }),
     prisma.hostingRollout.count({ where: { appId: app.id, organizationId: ctx.organizationId, canaryState: "running", status: { notIn: ["failed", "removed", "superseded", "cancelled"] } } }),
   ]);
-  const checked = validateDisk(raw, { maxInstances: Math.max(1, ...targets.map((t) => t.instances)), gradualRollouts: targets.some((t) => t.canarySteps.length > 0), canaryRunning: canaries > 0 });
-  if (!checked.ok) return checked;
   const before = diskOf(app.routing);
+  const checked = validateDisk(raw, { maxInstances: Math.max(1, ...targets.map((t) => t.instances)), gradualRollouts: targets.some((t) => t.canarySteps.length > 0), canaryRunning: canaries > 0 }, before?.backups);
+  if (!checked.ok) return checked;
   const base = app.routing && typeof app.routing === "object" && !Array.isArray(app.routing) ? (app.routing as Record<string, unknown>) : {};
   const { disk: _old, diskDelete: _del, ...rest } = base;
   void _old; void _del;
@@ -309,9 +310,10 @@ export async function deleteDiskData(ctx: Ctx, appId: string, typed: unknown, no
   const routing = { ...base, ...diskJson(null, now) };
   const done = await prisma.hostingApp.updateMany({ where: { id: app.id, organizationId: ctx.organizationId, updatedAt: app.updatedAt }, data: { routing: routing as object } });
   if (done.count !== 1) return { ok: false, error: "routing_changed" };
+  await forgetDiskBackups(ctx.organizationId, app.id);
   await appendAuditEvent(prisma as unknown as AuditEventRepo, {
     organizationId: ctx.organizationId, kind: "hosting.disk_deleted", subjectKind: "hosting_app", subjectId: app.id, actorUserId: ctx.userId,
-    summary: `Deleted the persistent disk files of ${app.name}; each server removes them once no copy uses them`,
+    summary: `Deleted the persistent disk files of ${app.name} and their backups; each server removes them once no copy uses them`,
     detailJson: { requestedAt: now.toISOString() },
   }).catch(() => undefined);
   return { ok: true };

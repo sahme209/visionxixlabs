@@ -21,6 +21,7 @@ import { routingView } from "@/lib/hosting/hostingRoutingStore";
 import { logDrainView } from "@/lib/hosting/hostingLogDrainStore";
 import { describeCanaryPolicy, validateCanaryPolicy } from "@/lib/hosting/hostingCanary";
 import { diskOf } from "@/lib/hosting/hostingDisk";
+import { diskBackupsForApp } from "@/lib/hosting/hostingDiskBackupStore";
 
 type Ctx = { organizationId: string; userId: string };
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -102,6 +103,7 @@ export async function appOperations(organizationId: string, appId: string, range
     },
     routing: { ...routingView(app), domains: [...new Set(targets.flatMap((t) => t.domains))].sort(), firewallHits: await firewallHitsFor(organizationId, app.id, now) },
     logDrain: await logDrainView(organizationId, app.id, app.logDrain),
+    diskBackups: await diskBackupsForApp(organizationId, app, targets).catch(() => null),
   };
 }
 

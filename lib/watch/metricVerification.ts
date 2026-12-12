@@ -1,6 +1,6 @@
 /**
  * V19 Watch metric checks, pure rules (no I/O). During a gradual rollout (canary) and the soak after a release goes
- * live, V19 queries the customer's own Prometheus, Datadog or Amazon CloudWatch, compares the metric since the change
+ * live, V19 queries the customer's own Prometheus, Datadog, Amazon CloudWatch, New Relic or Dynatrace, compares the metric since the change
  * with the same metric just before it, and says plainly whether it got worse. A failing comparison feeds the Watch
  * verdict (so Watch's rollback mode acts) and the V19 Hosting canary's automatic rollback. A metric V19 could not
  * read, or with too few points, is "unknown": never a pass, and never a reason to roll back.
@@ -9,20 +9,22 @@
  * lines counted per whole minute, with minutes the provider left out counted as 0 (the query ran and matched nothing).
  */
 
-export const METRIC_PROVIDERS = ["prometheus", "datadog", "aws_cloudwatch", "datadog_logs", "aws_cloudwatch_logs", "v19_hosting"] as const;
+export const METRIC_PROVIDERS = ["prometheus", "datadog", "aws_cloudwatch", "newrelic", "dynatrace", "datadog_logs", "aws_cloudwatch_logs", "v19_hosting"] as const;
 export type MetricProvider = (typeof METRIC_PROVIDERS)[number];
-export const METRIC_PROVIDER_LABEL: Record<MetricProvider, string> = { prometheus: "Prometheus or Grafana", datadog: "Datadog", aws_cloudwatch: "Amazon CloudWatch", datadog_logs: "Datadog Logs (count)", aws_cloudwatch_logs: "CloudWatch Logs (count)", v19_hosting: "V19 Hosting traffic" };
+export const METRIC_PROVIDER_LABEL: Record<MetricProvider, string> = { prometheus: "Prometheus or Grafana", datadog: "Datadog", aws_cloudwatch: "Amazon CloudWatch", newrelic: "New Relic (NRQL)", dynatrace: "Dynatrace", datadog_logs: "Datadog Logs (count)", aws_cloudwatch_logs: "CloudWatch Logs (count)", v19_hosting: "V19 Hosting traffic" };
 /** Log checks count matching log lines a minute; they read through the same connection as the provider's metrics. */
 /** Log lines can take a minute or two to become searchable, so the newest minutes are never counted. */
 export const LOG_INGEST_LAG_MINUTES = 2;
 export const LOG_PROVIDERS = ["datadog_logs", "aws_cloudwatch_logs"] as const satisfies readonly MetricProvider[];
 export const isLogProvider = (p: string): boolean => (LOG_PROVIDERS as readonly string[]).includes(p);
 /** The release-signal connection a provider reads through; V19 Hosting traffic needs none, V19 serves it itself. */
-export const METRIC_CONNECTION: Record<MetricProvider, "prometheus" | "datadog" | "aws_cloudwatch" | null> = { prometheus: "prometheus", datadog: "datadog", aws_cloudwatch: "aws_cloudwatch", datadog_logs: "datadog", aws_cloudwatch_logs: "aws_cloudwatch", v19_hosting: null };
+export const METRIC_CONNECTION: Record<MetricProvider, "prometheus" | "datadog" | "aws_cloudwatch" | "newrelic" | "dynatrace" | null> = { prometheus: "prometheus", datadog: "datadog", aws_cloudwatch: "aws_cloudwatch", newrelic: "newrelic", dynatrace: "dynatrace", datadog_logs: "datadog", aws_cloudwatch_logs: "aws_cloudwatch", v19_hosting: null };
 export const METRIC_QUERY_HINT: Record<MetricProvider, string> = {
   prometheus: "A PromQL query that returns one series, e.g. sum(rate(http_requests_total{job=\"checkout\",code=~\"5..\"}[5m])) / sum(rate(http_requests_total{job=\"checkout\"}[5m]))",
   datadog: "A Datadog metric query that returns one series, e.g. avg:trace.http.request.duration{service:checkout}",
   aws_cloudwatch: "A CloudWatch Metrics Insights query that returns one series, e.g. SELECT AVG(TargetResponseTime) FROM \"AWS/ApplicationELB\" WHERE LoadBalancer = 'app/checkout/abc'",
+  newrelic: "A NRQL SELECT that returns one value; V19 adds SINCE, UNTIL and TIMESERIES 1 minute. Start with an account ID and | when your key sees several accounts, e.g. 1234567 | SELECT percentage(count(*), WHERE error IS true) FROM Transaction WHERE appName = 'checkout'",
+  dynatrace: "A metric selector that returns one series, e.g. builtin:service.response.time:filter(eq(\"dt.entity.service\",\"SERVICE-1234\")):avg",
   datadog_logs: "A Datadog log search; V19 counts matching logs a minute, e.g. service:checkout status:error",
   aws_cloudwatch_logs: "Log groups, then | and a Logs Insights filter; V19 counts matching lines a minute, e.g. /aws/lambda/checkout | filter @message like /ERROR/",
   v19_hosting: "5xx_share (percent of requests answered with a 5xx) or p95_ms (slowest 5% of responses, in milliseconds)",
@@ -140,6 +142,7 @@ export function validateMetricCheck(raw: Record<string, unknown>): { ok: true; v
   if (!query || query.length > 1000 || CONTROL.test(query)) return { ok: false, error: "query_invalid" };
   if (provider === "aws_cloudwatch" && !/^select\s/i.test(query)) return { ok: false, error: "query_invalid" };
   if (provider === "aws_cloudwatch_logs" && !parseLogsInsightsCheck(query)) return { ok: false, error: "query_invalid" };
+  if (provider === "newrelic" && !parseNrqlCheck(query)) return { ok: false, error: "query_invalid" };
   if (provider === "v19_hosting" && !(HOSTING_QUERIES as readonly string[]).includes(query)) return { ok: false, error: "query_invalid" };
   const direction = raw.direction ?? "lower_is_better";
   if (typeof direction !== "string" || !(METRIC_DIRECTIONS as readonly string[]).includes(direction)) return { ok: false, error: "direction_invalid" };
@@ -150,6 +153,23 @@ export function validateMetricCheck(raw: Record<string, unknown>): { ok: true; v
   const minChange = raw.minChange === undefined || raw.minChange === null || raw.minChange === "" ? 0 : Number(raw.minChange);
   if (!Number.isFinite(minChange) || minChange < 0 || minChange > 1e12) return { ok: false, error: "min_change_invalid" };
   return { ok: true, value: { name, provider: provider as MetricProvider, query, direction: direction as MetricDirection, warnPercent, failPercent, minChange } };
+}
+
+/** NRQL clauses V19 adds or that would make more than one series; a check that writes them is refused. */
+const NRQL_RESERVED = /\b(SINCE|UNTIL|TIMESERIES|FACET|COMPARE\s+WITH|LIMIT|SLIDE\s+BY)\b/i;
+
+/**
+ * A New Relic check: an optional account ID and |, then one NRQL SELECT. V19 adds the time clauses, so SINCE, UNTIL,
+ * TIMESERIES, FACET, COMPARE WITH, LIMIT and SLIDE BY are refused (they would move the windows or split the series).
+ */
+export function parseNrqlCheck(query: string): { accountId: number | null; nrql: string } | null {
+  const m = query.match(/^\s*(?:(\d{1,12})\s*\|\s*)?(select\s[\s\S]+)$/i);
+  if (!m) return null;
+  const nrql = m[2].trim();
+  if (NRQL_RESERVED.test(nrql) || nrql.includes(";")) return null;
+  const accountId = m[1] ? Number(m[1]) : null;
+  if (accountId !== null && (!Number.isSafeInteger(accountId) || accountId < 1)) return null;
+  return { accountId, nrql };
 }
 
 export interface TimeWindow { from: Date; to: Date }
