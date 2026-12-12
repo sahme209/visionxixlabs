@@ -5,10 +5,11 @@ import { BATCH_DESCRIPTORS, publicBatchError, type BatchProvider } from "./batch
 import { SCHEDULER_ACTIONS, type SchedulerAction, type SchedulerAdapter, type WriteGuard } from "./schedulerTypes";
 
 /**
- * Governed run now / pause / resume for every batch scheduler.
+ * Governed run now / pause / resume / stop a run for every batch scheduler.
  *
  * Order, and why:
- *  1. Input is validated (closed action set, bounded job id, a written reason).
+ *  1. Input is validated (closed action set, bounded job id, a written reason;
+ *     stopping a run also names the run).
  *  2. An evidence record ("requested", who, what, why) is written FIRST. If it
  *     cannot be written, nothing runs: no record, no action.
  *  3. Right before the provider write the guard re-checks the person's current
@@ -21,12 +22,18 @@ import { SCHEDULER_ACTIONS, type SchedulerAction, type SchedulerAdapter, type Wr
 export const BATCH_JOB_SUBJECT = "batch_job";
 const JOB_ID = /^[^\x00-\x1f\x7f]{1,300}$/;
 
-export type BatchActionInput = { jobId: string; action: SchedulerAction; reason: string };
+const RUN_ID = /^[^\x00-\x1f\x7f/]{1,200}$/;
+
+export type BatchActionInput = { jobId: string; action: SchedulerAction; reason: string; runId?: string };
 export function parseBatchActionInput(body: unknown): BatchActionInput | null {
   if (!body || typeof body !== "object" || Array.isArray(body)) return null;
   const b = body as Record<string, unknown>;
   const reason = typeof b.reason === "string" ? b.reason.trim() : "";
   if (typeof b.jobId !== "string" || !JOB_ID.test(b.jobId) || !SCHEDULER_ACTIONS.includes(b.action as SchedulerAction) || reason.length < 3 || reason.length > 500) return null;
+  if (b.action === "cancel") {
+    if (typeof b.runId !== "string" || !RUN_ID.test(b.runId)) return null;
+    return { jobId: b.jobId, action: "cancel", reason, runId: b.runId };
+  }
   return { jobId: b.jobId, action: b.action as SchedulerAction, reason };
 }
 
@@ -35,10 +42,10 @@ export interface EvidenceWriter {
 }
 
 export type BatchActionResult =
-  | { ok: true; correlationId: string; runId?: string; paused?: boolean }
+  | { ok: true; correlationId: string; runId?: string; paused?: boolean; stopping?: true }
   | { ok: false; status: number; error: string; correlationId?: string };
 
-const VERB: Record<SchedulerAction, string> = { trigger: "Run now", pause: "Pause", resume: "Resume" };
+const VERB: Record<SchedulerAction, string> = { trigger: "Run now", pause: "Pause", resume: "Resume", cancel: "Stop run" };
 const REFUSALS = new Set(["batch_actions_not_allowed", "batch_connection_changed", "batch_action_authority_unavailable", "governance_execution_coverage_unavailable"]);
 
 export async function runBatchAction(deps: {
@@ -54,7 +61,7 @@ export async function runBatchAction(deps: {
   const label = BATCH_DESCRIPTORS[provider].label;
   const correlationId = randomUUID();
   const subjectId = `${provider}:${input.jobId}`.slice(0, 320);
-  const base = { provider, providerLabel: label, jobId: input.jobId, action: input.action, reason: input.reason };
+  const base = { provider, providerLabel: label, jobId: input.jobId, action: input.action, reason: input.reason, ...(input.runId ? { runId: input.runId } : {}) };
   const record = (kind: string, outcome: string, summary: string, extra: Record<string, unknown> = {}) =>
     evidence.create({ data: { organizationId, kind: `batch.${input.action}.${kind}`, subjectKind: BATCH_JOB_SUBJECT, subjectId, outcome, summary: summary.slice(0, 300), detailJson: { ...base, ...extra }, actorUserId, correlationId } });
 
@@ -71,8 +78,12 @@ export async function runBatchAction(deps: {
   catch { return { ok: false, status: 503, error: "batch_evidence_unavailable" }; }
 
   try {
-    const result = input.action === "trigger" ? await scheduler.trigger(input.jobId) : await scheduler.setPaused(input.jobId, input.action === "pause");
-    const summary = "runId" in result ? `${label} job ${input.jobId} started (run ${result.runId})` : `${label} job ${input.jobId} ${result.paused ? "paused" : "resumed"}`;
+    const result = input.action === "trigger" ? await scheduler.trigger(input.jobId)
+      : input.action === "cancel" ? await scheduler.cancel(input.jobId, input.runId ?? "")
+      : await scheduler.setPaused(input.jobId, input.action === "pause");
+    const summary = "stopping" in result && "runId" in result ? `${label} accepted the stop for run ${result.runId} of job ${input.jobId}`
+      : "runId" in result ? `${label} job ${input.jobId} started (run ${result.runId})`
+      : `${label} job ${input.jobId} ${result.paused ? "paused" : "resumed"}`;
     try { await record("completed", "ok", summary, result); } catch { /* the requested record already exists; outcome write is best-effort */ }
     return { ok: true, correlationId, ...result };
   } catch (error) {

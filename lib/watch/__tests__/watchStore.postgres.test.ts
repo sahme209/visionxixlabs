@@ -288,4 +288,46 @@ suite("V19 Watch on PostgreSQL", () => {
     expect(await store.deleteCheck(ctx, serviceId, checkId)).toBe(true);
     expect(await db.watchCheckRule.count({ where: { checkId } })).toBe(0);
   }, 90_000);
+
+  it("posts status page incidents with a timeline, confirms subscribers by token and shows open incidents first", async () => {
+    const db = binding.client!;
+    process.env.SUPPORT_TOKEN_SECRET ??= "watch-page-test-secret-123";
+    const inc = await import("../watchPageIncidentStore");
+    const tokens = await import("../watchPageTokens");
+    const ctx = { organizationId: org, userId: "user_owner" };
+    const svc = await store.saveService({ ...ctx, canDeploy: true }, null, { name: "Incident API", environmentId: env, repositoryFullName: "acme/incident-api", rollbackMode: "notify", windowMinutes: 30 });
+    if (!svc.ok) throw new Error(String(svc.error));
+    const slug = `inc-${Date.now().toString(36)}`;
+    const page = await store.saveStatusPage(ctx, null, { slug, title: "Acme", serviceIds: [svc.id], published: true });
+    if (!page.ok) throw new Error(String(page.error));
+
+    expect(await inc.postIncident(ctx, page.id, { title: "Slow", impact: "major", serviceIds: ["elsewhere"], message: "m" })).toEqual({ ok: false, error: "services_invalid" });
+    const posted = await inc.postIncident(ctx, page.id, { title: "Checkout slow", impact: "major", serviceIds: [svc.id], message: "Looking into it" });
+    if (!posted.ok) throw new Error(posted.error);
+    expect(await inc.postIncident({ organizationId: `${org}_other`, userId: "x" }, page.id, { title: "x", impact: "minor", serviceIds: [svc.id], message: "m" })).toEqual({ ok: false, error: "not_found" });
+
+    const shown = await statusPage.loadPublicWatchPage(slug);
+    expect(shown?.overall).toBe("down");
+    expect(shown?.incidents?.open.map((i) => i.title)).toEqual(["Checkout slow"]);
+    expect(shown?.incidents?.open[0].services).toEqual(["Incident API"]);
+
+    expect(await inc.updateIncident(ctx, posted.id, { state: "identified", message: "A bad index" })).toMatchObject({ ok: true });
+    expect(await inc.updateIncident(ctx, posted.id, { state: "resolved", message: "Fixed" })).toMatchObject({ ok: true });
+    expect(await inc.updateIncident(ctx, posted.id, { state: "monitoring", message: "again" })).toEqual({ ok: false, error: "already_resolved" });
+    const after = await statusPage.loadPublicWatchPage(slug);
+    expect(after?.incidents?.open).toEqual([]);
+    expect(after?.incidents?.past[0].updates.map((u) => u.state)).toEqual(["investigating", "identified", "resolved"]);
+
+    // Subscribers: a confirm token for this page confirms; an unsubscribe token stops it; a forged one does nothing.
+    const secret = process.env.SUPPORT_TOKEN_SECRET!;
+    expect(await inc.applySubscriptionToken("confirm", tokens.issuePageToken(secret, "confirm", page.id, "dana@example.com"))).toEqual({ result: "confirmed", slug });
+    expect((await inc.readPageIncidents(org))?.subscribers[page.id]).toBe(1);
+    expect(await inc.applySubscriptionToken("unsubscribe", tokens.issuePageToken(secret, "confirm", page.id, "dana@example.com"))).toEqual({ result: "invalid" });
+    expect(await inc.applySubscriptionToken("unsubscribe", tokens.issuePageToken(secret, "unsubscribe", page.id, "dana@example.com"))).toEqual({ result: "unsubscribed", slug });
+    expect((await inc.readPageIncidents(org))?.subscribers[page.id]).toBeUndefined();
+
+    expect(await store.deleteStatusPage(ctx, page.id)).toBe(true);
+    expect(await db.watchPageIncident.count({ where: { pageId: page.id } })).toBe(0);
+    expect(await db.watchPageSubscriber.count({ where: { pageId: page.id } })).toBe(0);
+  }, 60_000);
 });

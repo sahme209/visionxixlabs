@@ -441,6 +441,14 @@ class _FakeSlotClient:
         standing = self.standings.pop(0) if self.standings else {"mayDeployNow": True, "message": "open"}
         return {"ok": True, "data": {"standing": standing, "slots": [], "openings": [{"startsAt": "2026-12-09T12:00:00Z"}]}}
 
+    def change_deploy_slot(self, slot_id: str, **change: Any) -> Dict[str, Any]:
+        self.calls.append(("change", slot_id, change))
+        return {"ok": True, "data": {"slot": {"id": slot_id, "startsAt": "2026-12-09T10:30:00Z", "endsAt": "2026-12-09T11:15:00Z"}, "changed": sorted(change), "verdict": "warn", "warnings": ["It overlaps Sam's slot on this environment."]}}
+
+    def end_deploy_slot(self, slot_id: str) -> Dict[str, Any]:
+        self.calls.append(("end", slot_id))
+        return {"ok": True, "data": {"slot": {"id": slot_id}, "ended": True, "freedMinutes": 12}}
+
     def cancel_deploy_slot(self, slot_id: str) -> Dict[str, Any]:
         self.calls.append(("cancel", slot_id))
         return {"ok": True, "data": {"id": slot_id, "cancelled": True}}
@@ -484,6 +492,24 @@ class TestSlotCommand(unittest.TestCase):
         with patch.object(vxl_cli.time, "sleep"), patch.object(vxl_cli.time, "monotonic", side_effect=[0, 0, 100]):
             self.run_cli(["slot", "wait", "--env", "production", "--timeout", "1", "--every", "30"], never)
         self.assertEqual(self.last_exit, vxl_cli.EXIT_COMMAND_FAILED)
+
+    def test_changes_a_slot_in_place(self) -> None:
+        client = _FakeSlotClient()
+        out = self.run_cli(["slot", "change", "slot1", "--minutes", "45", "--title", "api@def"], client)
+        self.assertIn("Changed slot1: 2026-12-09T10:30:00Z to 2026-12-09T11:15:00Z.", out)
+        self.assertIn("Note: It overlaps Sam's slot", out)
+        self.assertEqual(client.calls, [("change", "slot1", {"title": "api@def", "minutes": 45})])
+
+    def test_change_with_nothing_to_change_calls_nothing(self) -> None:
+        client = _FakeSlotClient()
+        self.run_cli(["slot", "change", "slot1"], client)
+        self.assertEqual(self.last_exit, vxl_cli.EXIT_COMMAND_FAILED)
+        self.assertEqual(client.calls, [])
+
+    def test_done_ends_the_slot(self) -> None:
+        client = _FakeSlotClient()
+        self.assertIn("Ended slot1. 12 minutes given back.", self.run_cli(["slot", "done", "slot1"], client))
+        self.assertEqual(client.calls, [("end", "slot1")])
 
     def test_cancels_by_id(self) -> None:
         client = _FakeSlotClient()

@@ -287,20 +287,26 @@ await client.createDeployment({ repository: "acme/api", environment: "production
 - `GET /api/v1/deploy-slots?environment=production&minutes=30` says where the key's owner stands now
   (`standing.mayDeployNow` and one sentence, the same decision the deploy makes; the other gates still
   decide), the booked slots that haven't ended in the next 7 days, and up to three clear times.
+- `PATCH /api/v1/deploy-slots/{id}` changes a slot the key's owner booked, in place (same id):
+  `{ title?, repository?, ref?, note?, startsAt?, endsAt? | minutes? }`. A new time is checked like a booking
+  and answers `changed`, `verdict` and `warnings`; once the slot has started only its end can move
+  (`slot_already_started`). `{ "end": "now" }` alone ends an open slot when the deploy is done and answers
+  `freedMinutes` (`slot_not_open` otherwise). A slot a V19 change ticket booked is `slot_in_ticket`.
 - `DELETE /api/v1/deploy-slots/{id}` cancels a slot the key's owner booked, before it ends. A key never
-  cancels anyone else's slot.
+  changes or cancels anyone else's slot.
 
 The slot shows in the team's calendar as booked by the owner "(API key name)", and every booking and
 cancellation is audited with the key. A `POST /api/v1/deployments` refused with `deploy_slot_required` also
 carries `bookSlot`, the request that books one. SDKs: `getDeploySlots()` / `bookDeploySlot()` /
-`cancelDeploySlot()` (Python `get_deploy_slots`, `book_deploy_slot`, `cancel_deploy_slot`; Go
-`GetDeploySlots`, `BookDeploySlot`, `CancelDeploySlot`; Swift `getDeploySlots`, `bookDeploySlot`,
-`cancelDeploySlot`).
+`changeDeploySlot()` / `endDeploySlot()` / `cancelDeploySlot()` (Python `get_deploy_slots`,
+`book_deploy_slot`, `change_deploy_slot`, `end_deploy_slot`, `cancel_deploy_slot`; Go `GetDeploySlots`,
+`BookDeploySlot`, `ChangeDeploySlot`, `EndDeploySlot`, `CancelDeploySlot`; Swift `getDeploySlots`,
+`bookDeploySlot`, `changeDeploySlot`, `endDeploySlot`, `cancelDeploySlot`).
 
 From a shell step, the `vxl` CLI does the same: `vxl slot book --env production --title api@$SHA --at next
 --id-only` prints the slot id, `vxl slot wait --env production --timeout 30` exits 0 once the slot is open
-(1 on timeout), `vxl slot status --env production` exits by the same rule, and `vxl slot cancel <id>` gives
-the slot back.
+(1 on timeout), `vxl slot status --env production` exits by the same rule, `vxl slot change <id> --minutes 45` makes it longer in place, `vxl slot done <id>` ends it when the deploy is
+through, and `vxl slot cancel <id>` gives the slot back.
 
 ### Wait your turn from any pipeline: `/api/v1/lanes`
 
@@ -1508,7 +1514,7 @@ Every subcommand supports `--json` for piping into `jq`.
 | `GET/POST /api/v1/deployments/{id}/outputs` | `deploy:outputs` | `getDeploymentOutputs()` / `recordDeploymentOutputs()` (and Python/Go/Swift equivalents) |
 | `GET/POST /api/v1/deployments/{id}/annotations` | `deploy:annotate` | `getDeploymentAnnotations()` / `annotateDeployment()` (and Python/Go/Swift equivalents) |
 | `GET /api/v1/deployments?tag=` | `deploy:annotate` | `findDeploymentsByTag()` (and Python/Go/Swift equivalents) |
-| `GET/POST /api/v1/deploy-slots`, `DELETE /api/v1/deploy-slots/{id}` | `deploy:slots` | `getDeploySlots()` / `bookDeploySlot()` / `cancelDeploySlot()` (and Python/Go/Swift equivalents) |
+| `GET/POST /api/v1/deploy-slots`, `PATCH/DELETE /api/v1/deploy-slots/{id}` | `deploy:slots` | `getDeploySlots()` / `bookDeploySlot()` / `changeDeploySlot()` / `endDeploySlot()` / `cancelDeploySlot()` (and Python/Go/Swift equivalents) |
 | `POST /api/v1/slo/samples`       | `slo:report`          | `reportSloSamples()` / `report_slo_samples()` / `ReportSloSamples(ctx)`; ≤ 720 hourly samples |
 | `GET /api/v1/environments/{slug}/slo` | `slo:report`      | `getErrorBudget()` / `get_error_budget()` / `GetErrorBudget(ctx)` |
 | `GET /api/v1/slo`                | `slo:report`          | `listErrorBudgets()` / `list_error_budgets()` / `ListErrorBudgets(ctx)`; every SLO environment, worst first |
@@ -1645,7 +1651,18 @@ identity.scim_provisioned          identity.scim_deprovisioned identity.scim_rea
 status.incident_updated            status.maintenance_updated
 access.review_started              access.review_overdue       security.network_access_blocked
 security.alert_raised              deploy_lane.turn            deploy_lane.conflict
+deploy_slot.booked                 deploy_slot.changed         deploy_slot.cancelled
+deploy_slot.opening                deploy_slot.missed
 ```
+
+`deploy_slot.*` come from the deploy calendar. Every one carries `{ slotId, environmentId, environment,
+title, repositoryFullName, ref, startsAt, endsAt, opensAt, bookedBy, seriesId }` (never the note).
+`booked` adds `verdict` and `series` (`{ every, slots, skipped }` for a repeating booking, one event for its
+first slot), `changed` adds `changed` (field names), `changedBy`, `verdict` and `endedEarly`, `cancelled`
+adds `cancelledBy` and `cancelled` (how many). `opening` fires once per slot when it opens (15 minutes before
+its start); the holder also gets one email unless a pipeline booked it or it was booked within 30 minutes of
+opening. `missed` fires once when a slot ended and no deploy went out in it or in the 2 hours after.
+`V19_SLOT_SIGNALS=off` stops `opening` and `missed`.
 
 `deploy_lane.turn` and `deploy_lane.conflict` come from deploy lanes (one deploy at a time per
 environment). `deploy_lane.turn` fires when it is a deploy's turn: `{ environmentId, environment,

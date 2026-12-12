@@ -85,6 +85,35 @@ describe("Batches → Other schedulers", () => {
     expect(await screen.findByText(/Started nightly-settlement \(run nightly-settlement-v19-2\)\. Recorded as evidence\./)).toBeTruthy();
   });
 
+  it("offers Stop only on runs still going, says what the scheduler will do, and sends the run", async () => {
+    m.runs.mockResolvedValue({ ok: true, data: { runs: [
+      { id: "nightly-settlement-v19-2", state: "Active", normalized: "running", startedAt: new Date(Date.now() - 3 * 3600_000).toISOString(), endedAt: null },
+      { id: "nightly-settlement-v19-1", state: "Complete", normalized: "succeeded", startedAt: "2026-12-06T03:00:00Z", endedAt: null },
+    ] } });
+    m.action.mockResolvedValue({ ok: true, data: { correlationId: "c3", runId: "nightly-settlement-v19-2", stopping: true } });
+    render(createElement(BatchSchedulersPanel));
+    fireEvent.click(await screen.findByRole("button", { name: /^nightly-settlement/ }));
+    expect(await screen.findByRole("button", { name: "Stop run nightly-settlement-v19-2" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Stop run nightly-settlement-v19-1" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Stop run nightly-settlement-v19-2" }));
+    const dialog = within(screen.getByRole("alertdialog"));
+    expect(dialog.getByText(/Kubernetes suspends the Job and ends its pods/)).toBeTruthy();
+    expect(dialog.getByText(/schedule is unchanged/)).toBeTruthy();
+    fireEvent.change(dialog.getByLabelText(/Reason/), { target: { value: "Stuck for 3 hours" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Stop run" }));
+    expect(await screen.findByText(/accepted the stop for run nightly-settlement-v19-2/)).toBeTruthy();
+    expect(m.action).toHaveBeenCalledWith("kubernetes_cronjobs", { jobId: "nightly-settlement", action: "cancel", reason: "Stuck for 3 hours", runId: "nightly-settlement-v19-2" });
+  });
+
+  it("offers no Stop on a read-only connection", async () => {
+    m.jobs.mockResolvedValue({ ok: true, data: { provider: "kubernetes_cronjobs", jobs: [job], actionsEnabled: false, observedAt: "" } });
+    m.runs.mockResolvedValue({ ok: true, data: { runs: [{ id: "r-2", state: "Active", normalized: "running", startedAt: null, endedAt: null }] } });
+    render(createElement(BatchSchedulersPanel));
+    fireEvent.click(await screen.findByRole("button", { name: /^nightly-settlement/ }));
+    expect(await screen.findByText("Active")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Stop run/ })).toBeNull();
+  });
+
   it("points to Apps & Skills when nothing is connected", async () => {
     m.conn.mockImplementation(async (provider: string) => ({ ok: true, data: { provider, connected: false, status: "not_connected", authority: "observation_only" } }));
     render(createElement(BatchSchedulersPanel));

@@ -436,6 +436,7 @@ export async function deleteStatusPage(ctx: Ctx, id: string): Promise<boolean> {
   const p = await prisma.watchStatusPage.findFirst({ where: { id, organizationId: ctx.organizationId }, select: { slug: true } });
   if (!p) return false;
   await prisma.watchStatusPage.delete({ where: { id } });
+  try { await prisma.watchPageIncident.deleteMany({ where: { pageId: id, organizationId: ctx.organizationId } }); await prisma.watchPageSubscriber.deleteMany({ where: { pageId: id, organizationId: ctx.organizationId } }); } catch { /* table may be missing before the migration */ }
   await audit(ctx.organizationId, ctx.userId, "watch.status_page_deleted", "watch_status_page", id, `Removed the status page /watch/${p.slug}`);
   return true;
 }

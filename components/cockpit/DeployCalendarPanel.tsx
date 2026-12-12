@@ -100,10 +100,19 @@ export function DeployCalendarPanel() {
         {upcoming.slice(0, 50).map((u) => (
           <li key={u.slot.id} className="flex flex-wrap items-start justify-between gap-3 py-3">
             <div className="min-w-0 text-sm">
-              <p className="text-zinc-100">{u.slot.title} <span className="text-zinc-400">· {u.envName} · {slotWhen(u.slot)} · {u.slot.bookedBy}</span></p>
+              <p className="text-zinc-100">{u.slot.title} <span className="text-zinc-400">· {u.envName} · {slotWhen(u.slot)} · {u.slot.bookedBy}{u.slot.seriesId ? " · repeats" : ""}</span></p>
               {u.check.verdict !== "clear" && checkSentences(u.check, u.envName, new Date(u.slot.startsAt)).map((s) => <p key={s} className="mt-1 text-xs text-zinc-400">{s}</p>)}
             </div>
-            {data.canManage && <button type="button" disabled={busy} className="cockpit-btn cockpit-btn-sm" onClick={() => void act("/api/control/deploy-calendar/slots/cancel", { slotId: u.slot.id }, `Cancelled ${u.slot.title}. It stays on the record.`)}>Cancel slot</button>}
+            {data.canManage && <div className="flex flex-wrap items-center gap-2">
+              {(data.members ?? []).some((m) => m.id !== u.slot.bookedByUserId) && <label className="flex items-center gap-2 text-xs text-zinc-400"><span>Hand to</span>
+                <select aria-label={`Hand ${u.slot.title} to`} disabled={busy} value="" className="rounded-md border border-white/12 bg-black px-2 py-1 text-xs text-zinc-100" onChange={(e) => { const m = (data.members ?? []).find((x) => x.id === e.target.value); if (m) void act("/api/control/deploy-calendar/slots/hand-over", { slotId: u.slot.id, toUserId: m.id }, `${u.slot.title} is now ${m.label}'s slot. It's in the audit log.`); }}>
+                  <option value="">Choose a person</option>
+                  {(data.members ?? []).filter((m) => m.id !== u.slot.bookedByUserId).map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+                </select>
+              </label>}
+              <button type="button" disabled={busy} className="cockpit-btn cockpit-btn-sm" onClick={() => void act("/api/control/deploy-calendar/slots/cancel", { slotId: u.slot.id }, `Cancelled ${u.slot.title}. It stays on the record.`)}>Cancel slot</button>
+              {u.slot.seriesId && <button type="button" disabled={busy} className="cockpit-btn cockpit-btn-sm" onClick={() => void act("/api/control/deploy-calendar/slots/cancel", { slotId: u.slot.id, series: true }, `Cancelled ${u.slot.title} and the later slots of its series. They stay on the record.`)}>Cancel this and the later ones</button>}
+            </div>}
           </li>
         ))}
       </ul>}

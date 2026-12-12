@@ -88,6 +88,51 @@ export function parseApiSlotRequest(body: unknown, now: Date): { ok: true; value
 
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$/;
 
+const CHANGE_KEYS = new Set(["title", "repository", "ref", "note", "startsAt", "endsAt", "minutes", "end"]);
+export type ApiSlotChange = { kind: "end" } | { kind: "change"; body: Record<string, unknown> };
+
+/**
+ * PATCH /api/v1/deploy-slots/{id}: `{ end: "now" }` ends an open slot (the deploy is done; the time
+ * left goes back), or any of title, repository, ref, note, startsAt and endsAt (or minutes, the new
+ * length) change it in place. `null` clears repository, ref or note. The calendar's own parser checks
+ * the limits afterwards.
+ */
+export function parseApiSlotChange(body: unknown): { ok: true; value: ApiSlotChange } | { ok: false; error: "invalid_payload"; detail: string } {
+  const bad = (detail: string) => ({ ok: false as const, error: "invalid_payload" as const, detail });
+  if (!body || typeof body !== "object" || Array.isArray(body)) return bad("Send a JSON object.");
+  const b = body as Record<string, unknown>;
+  const keys = Object.keys(b).filter((k) => b[k] !== undefined);
+  const extra = keys.filter((k) => !CHANGE_KEYS.has(k));
+  if (extra.length) return bad(`Unknown field${extra.length > 1 ? "s" : ""}: ${extra.join(", ")}.`);
+  if (keys.length === 0) return bad("Send at least one field to change, or { \"end\": \"now\" }.");
+  if (b.end !== undefined) {
+    if (b.end !== "now" || keys.length > 1) return bad("To end an open slot send only { \"end\": \"now\" }.");
+    return { ok: true, value: { kind: "end" } };
+  }
+  const out: Record<string, unknown> = {};
+  if (b.title !== undefined) {
+    if (typeof b.title !== "string" || !b.title.trim()) return bad("title says what you're deploying.");
+    if (b.title.trim().length > TITLE_MAX) return bad(`title is at most ${TITLE_MAX} characters.`);
+    out.title = b.title.trim();
+  }
+  for (const k of ["repository", "ref", "note"] as const) {
+    if (b[k] === undefined) continue;
+    if (b[k] !== null && typeof b[k] !== "string") return bad(`${k} is a string, or null to clear it.`);
+    out[k === "repository" ? "repositoryFullName" : k] = b[k] === null ? null : (b[k] as string).trim();
+  }
+  if (b.minutes !== undefined && b.endsAt !== undefined) return bad("Send minutes or endsAt, not both.");
+  for (const k of ["startsAt", "endsAt"] as const) {
+    if (b[k] === undefined) continue;
+    if (typeof b[k] !== "string" || !ISO.test(b[k] as string) || !Number.isFinite(Date.parse(b[k] as string))) return bad(`${k} is an ISO 8601 time with an offset.`);
+    out[k] = new Date(Date.parse(b[k] as string)).toISOString();
+  }
+  if (b.minutes !== undefined) {
+    if (typeof b.minutes !== "number" || !Number.isInteger(b.minutes) || b.minutes < SLOT_MIN_MINUTES || b.minutes > SLOT_MAX_MINUTES) return bad(`minutes is a whole number from ${SLOT_MIN_MINUTES} to ${SLOT_MAX_MINUTES}.`);
+    out.minutes = b.minutes;
+  }
+  return { ok: true, value: { kind: "change", body: out } };
+}
+
 /**
  * The slot a retried request should get back instead of a second booking: the owner's own booked slot
  * on this environment with the same title that hasn't ended. The earliest one, so it's stable.

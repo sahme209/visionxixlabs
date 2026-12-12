@@ -1716,7 +1716,7 @@ export class DesktopClient {
   saveBatchConnection(provider: BatchProviderId, input: { baseUrl: string; token: string; namespace?: string; ca?: string; allowActions?: boolean; pageOnFailure?: boolean }): Promise<ApiResult<BatchConnectionState>> { return this.put(`/api/desktop/batch/${provider}/connection`, input); }
   batchJobs(provider: BatchProviderId): Promise<ApiResult<{ provider: BatchProviderId; jobs: BatchSchedulerJob[]; actionsEnabled: boolean; pageOnFailure?: boolean; observedAt: string }>> { return this.get(`/api/desktop/batch/${provider}/jobs`); }
   batchRuns(provider: BatchProviderId, jobId: string): Promise<ApiResult<{ provider: BatchProviderId; jobId: string; runs: BatchSchedulerRun[]; observedAt: string }>> { return this.get(`/api/desktop/batch/${provider}/runs?job=${encodeURIComponent(jobId)}`); }
-  batchAction(provider: BatchProviderId, input: { jobId: string; action: BatchSchedulerAction; reason: string }): Promise<ApiResult<{ correlationId: string; runId?: string; paused?: boolean }>> { return this.post(`/api/desktop/batch/${provider}/actions`, input); }
+  batchAction(provider: BatchProviderId, input: { jobId: string; action: BatchSchedulerAction; reason: string; runId?: string }): Promise<ApiResult<{ correlationId: string; runId?: string; paused?: boolean; stopping?: true }>> { return this.post(`/api/desktop/batch/${provider}/actions`, input); }
   batchEvidence(): Promise<ApiResult<{ entries: BatchEvidenceEntry[] }>> { return this.get(`/api/desktop/batch/evidence`); }
   disconnectBatchConnection(provider: BatchProviderId): Promise<ApiResult<{ provider: BatchProviderId; disconnected: boolean }>> { return this.delete(`/api/desktop/batch/${provider}/connection`); }
   listAirflowDags(): Promise<ApiResult<{ dags: AirflowDag[] }>> { return this.get("/api/desktop/airflow/dags"); }
@@ -2623,14 +2623,29 @@ export class DesktopClient {
     return this.get("/api/desktop/deploy-calendar");
   }
 
-  /** Book a deploy slot on one environment. Checked against the change window and other slots; audited. */
-  bookDeploySlot(input: { environmentId: string; title: string; startsAt: string; endsAt: string; repositoryFullName?: string; ref?: string; note?: string }): Promise<ApiResult<{ slot: import("../../../lib/deployCalendar/calendarKernel").CalendarSlot; verdict: "clear" | "warn" }>> {
+  /** Book a deploy slot on one environment (with `repeat`, a release train). Checked against the change window and other slots; audited. */
+  bookDeploySlot(input: { environmentId: string; title: string; startsAt: string; endsAt: string; repositoryFullName?: string; ref?: string; note?: string; repeat?: { every: import("../../../lib/deployCalendar/slotSeries").RepeatEvery; count: number; timeZone: string } }): Promise<ApiResult<{ slot: import("../../../lib/deployCalendar/calendarKernel").CalendarSlot; verdict: "clear" | "warn"; series?: { id: string; every: import("../../../lib/deployCalendar/slotSeries").RepeatEvery; booked: number; skipped: Array<{ startsAt: string; reason: string }>; beyond: number; warned: number } }>> {
     return this.post("/api/desktop/deploy-calendar/slots", input);
   }
 
-  /** Cancel a slot you booked (owners and admins: anyone's). Kept on the record; audited. */
-  cancelDeploySlot(slotId: string): Promise<ApiResult<{ cancelled: true }>> {
-    return this.post("/api/desktop/deploy-calendar/slots/cancel", { slotId });
+  /** Cancel a slot you have (owners and admins: anyone's); with `series`, it and the later slots of its train. Kept on the record; audited. */
+  cancelDeploySlot(slotId: string, series = false): Promise<ApiResult<{ cancelled: true; count: number }>> {
+    return this.post("/api/desktop/deploy-calendar/slots/cancel", { slotId, ...(series ? { series: true } : {}) });
+  }
+
+  /** Change a booked slot in place: what it's for and its time. A new time is checked like a booking; audited. */
+  changeDeploySlot(input: { slotId: string; title?: string; repositoryFullName?: string | null; ref?: string | null; note?: string | null; startsAt?: string; endsAt?: string }): Promise<ApiResult<{ slot: import("../../../lib/deployCalendar/calendarKernel").CalendarSlot; verdict: "clear" | "warn" | null; changed: string[] }>> {
+    return this.post("/api/desktop/deploy-calendar/slots/change", input);
+  }
+
+  /** Hand a slot to a teammate who will do the deploy. It becomes theirs; audited. */
+  handOverDeploySlot(slotId: string, toUserId: string): Promise<ApiResult<{ slot: import("../../../lib/deployCalendar/calendarKernel").CalendarSlot }>> {
+    return this.post("/api/desktop/deploy-calendar/slots/hand-over", { slotId, toUserId });
+  }
+
+  /** End an open slot now, giving the time left back to the team. Audited. */
+  freeDeploySlot(slotId: string): Promise<ApiResult<{ slot: import("../../../lib/deployCalendar/calendarKernel").CalendarSlot; freedMinutes: number }>> {
+    return this.post("/api/desktop/deploy-calendar/slots/free", { slotId });
   }
 
   /** Make your calendar subscription link (replaces your earlier one). The link is shown only this once. */
@@ -3634,7 +3649,7 @@ function validOperationUuid(value:string){return typeof value==='string'&&/^[a-f
 
 
 export type BatchProviderId = "prefect" | "dagster" | "argo_workflows" | "control_m" | "databricks" | "kubernetes_cronjobs";
-export type BatchSchedulerAction = "trigger" | "pause" | "resume";
+export type BatchSchedulerAction = "trigger" | "pause" | "resume" | "cancel";
 export interface BatchSchedulerJob { id: string; name: string; paused: boolean | null; canTrigger: boolean; canPause: boolean; detail: string | null; /** Newest run seen with the job list: null = none recently; absent = couldn't be read. */ lastRun?: BatchSchedulerRun | null }
 export interface BatchSchedulerRun { id: string; state: string; normalized: "queued" | "running" | "succeeded" | "failed" | "cancelled" | "unknown"; startedAt: string | null; endedAt: string | null }
 export interface BatchEvidenceEntry { id: string; at: string; provider: string; providerLabel: string; jobId: string; action: BatchSchedulerAction; reason: string | null; actor: string | null; status: "requested" | "completed" | "failed" | "refused" | "unknown"; runId: string | null; errorCode: string | null }
