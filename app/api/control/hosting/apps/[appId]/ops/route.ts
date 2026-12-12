@@ -31,7 +31,7 @@ import { isAdminOrOwner } from "@/lib/auth/platformAdmin";
 import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
 import { resolveCockpitDeployActor } from "@/lib/hosting/cockpitDeployAuthority";
 import { saveAlertSettings, sendTestAlert } from "@/lib/hosting/hostingAlertsStore";
-import { createAutomationToken, removeAutomationToken, saveRouting, setBranchPreviews, setBuildFilters, setMemberSignIn } from "@/lib/hosting/hostingRoutingStore";
+import { createAutomationToken, removeAutomationToken, saveRouting, setBranchPreviews, setBuildFilters, setMemberSignIn, setPreDeploy } from "@/lib/hosting/hostingRoutingStore";
 import { openReleaseAddress } from "@/lib/hosting/hostingReleaseAddressStore";
 import { createShareLink } from "@/lib/hosting/hostingShareLinkStore";
 import { clearBuildCache } from "@/lib/hosting/hostingBuildCacheStore";
@@ -95,6 +95,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       case "automation_token_create": result = await createAutomationToken(ctx, appId); break;
       case "automation_token_remove": result = await removeAutomationToken(ctx, appId); break;
       case "build_filters": result = await setBuildFilters(ctx, appId, { include: body.include, ignore: body.ignore }); break;
+      case "pre_deploy": result = await setPreDeploy(ctx, appId, { command: body.command, timeoutMinutes: body.timeoutMinutes }); break;
       case "branch_previews": result = await setBranchPreviews(ctx, appId, body.branches, body.domains); break;
       case "member_sign_in": {
         const mode = body.mode;

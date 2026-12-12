@@ -5,7 +5,7 @@
  */
 import type { FailureExplanation, FailureFix } from "@/lib/hosting/hostingFailure";
 
-const STAGE: Record<FailureExplanation["stage"], string> = { build: "Failed while building", download: "Failed while downloading the image", start: "Failed while starting", health: "Failed its health check" };
+const STAGE: Record<FailureExplanation["stage"], string> = { build: "Failed while building", download: "Failed while downloading the image", pre_deploy: "Failed in the pre-deploy command", start: "Failed while starting", health: "Failed its health check" };
 
 export function FailureCard({ failure, previousSha, onFix, canEdit }: { failure: FailureExplanation; previousSha: string | null; onFix: (fix: FailureFix) => void; canEdit: boolean }) {
   // Settings, Scaling and variables are for owners and admins; another deploy is open to whoever can deploy.

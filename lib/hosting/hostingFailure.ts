@@ -9,11 +9,12 @@
  * at a fix it can't point to.
  */
 
-export type FailureStage = "build" | "download" | "start" | "health";
+export type FailureStage = "build" | "download" | "pre_deploy" | "start" | "health";
 
 export type FailureCause =
   | "missing_script" | "module_not_found" | "lockfile_out_of_sync" | "out_of_memory" | "compile_error" | "dockerfile_not_found"
   | "file_not_in_repo" | "registry_unreachable" | "build_failed" | "repo_config_invalid"
+  | "pre_deploy_failed" | "pre_deploy_timeout"
   | "image_not_found" | "image_access_denied" | "image_gone"
   | "missing_variable" | "start_command_wrong" | "app_crashed"
   | "listens_on_other_port" | "listens_on_localhost" | "no_answer" | "health_path_missing" | "health_path_error"
@@ -21,7 +22,7 @@ export type FailureCause =
 
 /** Where the fix is: the app's build settings, its port or health path, the environment's variables, its memory, or simply another try. */
 export type FailureFix =
-  | { action: "settings"; field: "build" | "dockerfile" | "image" | "port" | "health" | "root"; label: string }
+  | { action: "settings"; field: "build" | "dockerfile" | "image" | "port" | "health" | "root" | "pre_deploy"; label: string }
   | { action: "variables"; label: string; variable?: string }
   | { action: "scaling"; label: string }
   | { action: "deploy_again"; label: string };
@@ -67,7 +68,7 @@ const NOT_VARIABLES = new Set(["ERROR", "ERR", "WARN", "WARNING", "INFO", "DEBUG
 function lastVariable(lines: readonly string[], re: RegExp): { line: string; m: RegExpExecArray } | null {
   for (let i = lines.length - 1; i >= 0; i--) {
     const m = re.exec(lines[i]);
-    const name = m ? (m[1] ?? m[2] ?? m[3]) : null;
+    const name = m ? (m[1] ?? m[2] ?? m[3] ?? m[4]) : null;
     if (m && name && !NOT_VARIABLES.has(name)) return { line: lines[i], m };
   }
   return null;
@@ -81,6 +82,7 @@ function lastErrorLine(lines: readonly string[]): string | null {
 function stageOf(reason: string): FailureStage {
   if (/^build failed|^build finished without/i.test(reason)) return "build";
   if (/^pull failed|no longer on the server/i.test(reason)) return "download";
+  if (/^pre-deploy command/i.test(reason)) return "pre_deploy";
   if (/^(create|start) failed/i.test(reason)) return "start";
   return "health";
 }
@@ -160,13 +162,28 @@ export function explainFailure(input: FailureInput): FailureExplanation | null {
     return out("registry_unreachable", "The server couldn't download the image", "If the registry was briefly down, deploying again fixes it.", reason, { action: "deploy_again", label: "Deploy again" });
   }
 
+  const variable = lastVariable(lines, /(?:environment variable|env(?:ironment)? var(?:iable)?|config(?:uration)? (?:key|value))\s*['"`]?([A-Z][A-Z0-9_]{2,})['"`]?\s*(?:is )?(?:missing|required|not set|undefined|must be)|\b([A-Z][A-Z0-9_]{2,})\b[^\n]{0,40}\b(?:is (?:not set|missing|required|undefined)|must be set|environment variable (?:missing|required))|Missing required (?:env(?:ironment)? )?(?:variable|var)s?:?\s*['"`]?([A-Z][A-Z0-9_]{2,})|Environment variable not found:\s*([A-Z][A-Z0-9_]{2,})/);
+  if (stage === "pre_deploy") {
+    // The new version never started: the command (usually a migration) stopped it. Its own output says why.
+    const evidence = lastErrorLine(lines) ?? lines.at(-1) ?? null;
+    const fix: FailureFix = { action: "settings", field: "pre_deploy", label: "Check the pre-deploy command" };
+    if (variable) {
+      const name = variable.m[1] ?? variable.m[2] ?? variable.m[3] ?? variable.m[4];
+      return out("missing_variable", `The pre-deploy command needs ${name}, which this environment doesn't set`, `Add ${name} to the environment's variables (or as a secret if it is one), then deploy again. The live version kept serving.`, variable.line, { action: "variables", label: `Add ${name}`, variable: name });
+    }
+    const timeout = /ran past (\d+) minutes?/i.exec(reason);
+    if (timeout) return out("pre_deploy_timeout", `The pre-deploy command didn't finish within ${timeout[1]} minute${timeout[1] === "1" ? "" : "s"}`, "V19 stopped it and kept the live version serving. A command waiting on something (a database lock, a prompt asking a question) never ends; make it run unattended, or allow it more time.", evidence, fix);
+    const code = /exit code (\d+)/i.exec(reason);
+    if (code) return out("pre_deploy_failed", `The pre-deploy command failed (exit code ${code[1]})`, "The new version wasn't started and the live one keeps serving. Anything the command changed before it stopped stays changed; fix what its output reports and deploy again.", evidence, fix);
+    return out("pre_deploy_failed", "The pre-deploy command couldn't start", "The server couldn't run it with the new version; the line below says why.", reason, fix);
+  }
+
   if (stage === "start") return out("unknown", "The server couldn't start the app", "Docker refused to start the container; the line below says why.", reason, null);
 
   // Health: the app started (or tried to) but never answered as expected.
   const exited = /the app exited \(code (\d+)\)/i.exec(reason);
-  const variable = lastVariable(lines, /(?:environment variable|env(?:ironment)? var(?:iable)?|config(?:uration)? (?:key|value))\s*['"`]?([A-Z][A-Z0-9_]{2,})['"`]?\s*(?:is )?(?:missing|required|not set|undefined|must be)|\b([A-Z][A-Z0-9_]{2,})\b[^\n]{0,40}\b(?:is (?:not set|missing|required|undefined)|must be set|environment variable (?:missing|required))|Missing required (?:env(?:ironment)? )?(?:variable|var)s?:?\s*['"`]?([A-Z][A-Z0-9_]{2,})/);
   if (variable) {
-    const name = variable.m[1] ?? variable.m[2] ?? variable.m[3];
+    const name = variable.m[1] ?? variable.m[2] ?? variable.m[3] ?? variable.m[4];
     return out("missing_variable", `The app needs ${name}, which this environment doesn't set`, `Add ${name} to the environment's variables (or as a secret if it is one), then deploy again.`, variable.line, { action: "variables", label: `Add ${name}`, variable: name });
   }
   if (exited) {

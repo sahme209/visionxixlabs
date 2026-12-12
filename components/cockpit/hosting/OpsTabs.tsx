@@ -11,6 +11,7 @@ import { DEFAULT_URL_STYLE, describeUrlStyle, type TrailingSlash, type UrlStyle 
 import { describeCron, describeLimits, MAX_VARIABLES_PER_SCOPE, PREVIEW_SCOPE, scopeLabel } from "@/lib/hosting/hostingOps";
 import { parseEnvPaste, planPaste, problemText } from "@/lib/hosting/hostingEnvPaste";
 import { durationLabel } from "@/lib/hosting/hostingDisplay";
+import { DEFAULT_PRE_DEPLOY_MINUTES, MAX_PRE_DEPLOY_LENGTH, MAX_PRE_DEPLOY_MINUTES, describePreDeploy, validatePreDeploy } from "@/lib/hosting/hostingPreDeploy";
 import { NO_BUILD_FILTERS, describeBuildFilters, validateBuildFilters, type BuildFilters } from "@/lib/hosting/hostingBuildFilters";
 import { errorText, StatusDot, StatusPill, timeAgo, type Tone } from "./hostingUi";
 import { SetupAssist } from "@/components/cockpit/SetupAssist";
@@ -53,6 +54,7 @@ export interface RoutingView {
   branchPreviews?: string[];
   branchDomains?: Array<{ branch: string; domain: string }>;
   buildFilters?: BuildFilters;
+  preDeploy?: { command: string; timeoutMinutes: number } | null;
 }
 export interface AlertSettingsView {
   email: boolean; environments: "all" | "not_dev" | "production"; slack: string | null; webhook: string | null;
@@ -424,6 +426,38 @@ function CheckGate({ env, canEdit, act, busy }: { env: OpsEnv; canEdit: boolean;
         </p>
       )}
     </div>
+  );
+}
+
+// ---------- Pre-deploy command (Settings) ----------
+export function PreDeployPanel({ ops, act, busy }: { ops: Ops | null; act: OpsAction; busy: boolean }) {
+  const saved = ops?.routing?.preDeploy ?? null;
+  const [form, setForm] = useState<{ command: string; minutes: string } | null>(null);
+  if (!ops) return null;
+  const check = form ? validatePreDeploy({ command: form.command, timeoutMinutes: form.minutes.trim() ? Number(form.minutes) : null }) : null;
+  return (
+    <Panel title="Pre-deploy command" note="Runs once before each release takes traffic, in a throwaway copy of the new version with the same variables and secrets. Use it for database migrations." actions={ops.canEdit && !form ? <button type="button" className="hosting-btn" onClick={() => setForm({ command: saved?.command ?? "", minutes: String(saved?.timeoutMinutes ?? DEFAULT_PRE_DEPLOY_MINUTES) })}>{saved ? "Edit" : "Add a command"}</button> : undefined}>
+      <div data-fix="pre_deploy">
+        <p className="text-sm text-zinc-300">This app {describePreDeploy(saved)}.</p>
+        <p className="mt-1 text-xs text-zinc-400">If it exits with anything but 0, or runs past its time, the new version doesn&apos;t start and the live one keeps serving; what it changed before stopping stays changed. Releases to environments, rollbacks and gradual rollouts run it; previews and folder uploads never do. A server restart while it runs starts the release again, so the command should be safe to repeat (migration tools are).</p>
+        {form && (
+          <form className="mt-3 grid gap-3 sm:grid-cols-[1fr_auto]" onSubmit={(e) => { e.preventDefault(); if (check?.ok) void act({ action: "pre_deploy", command: check.value?.command ?? "", timeoutMinutes: check.value?.timeoutMinutes ?? null }, check.value ? "Saved. The next release runs it before it starts." : "Pre-deploy command removed.").then((r) => { if (r.ok) setForm(null); }); }}>
+            <label className="text-xs text-zinc-400">Command (empty removes it)
+              <input id="pre-deploy-command" className="hosting-input hosting-mono" disabled={busy} maxLength={MAX_PRE_DEPLOY_LENGTH} value={form.command} placeholder="npx prisma migrate deploy" onChange={(e) => setForm({ ...form, command: e.target.value })} />
+            </label>
+            <label className="text-xs text-zinc-400">Time limit (minutes)
+              <input id="pre-deploy-minutes" type="number" min={1} max={MAX_PRE_DEPLOY_MINUTES} className="hosting-input w-28" disabled={busy || !form.command.trim()} value={form.minutes} onChange={(e) => setForm({ ...form, minutes: e.target.value })} />
+            </label>
+            <p className="text-xs text-zinc-400 sm:col-span-2">It runs with <span className="hosting-mono">sh -c</span> in the app&apos;s folder of the new image, so it can use anything the build installed. Up to {MAX_PRE_DEPLOY_MINUTES} minutes.</p>
+            {check && !check.ok && <p className="text-xs text-amber-200 sm:col-span-2" role="alert">{errorText(check.error)}</p>}
+            <div className="flex gap-2 sm:col-span-2">
+              <button type="submit" className="hosting-btn" disabled={busy || !check?.ok}>Save</button>
+              <button type="button" className="hosting-btn hosting-btn-quiet" disabled={busy} onClick={() => setForm(null)}>Cancel</button>
+            </div>
+          </form>
+        )}
+      </div>
+    </Panel>
   );
 }
 
