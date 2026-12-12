@@ -7,6 +7,7 @@
  * radius, so freezes, change windows, approvals and staged rollout all apply. Evaluation is deterministic:
  * the same targeting key always lands in the same bucket, so widening 10% → 50% keeps the first 10%.
  */
+import { audienceDecision, canonicalTargeting, describeTargeting, targetingOf, type Targeting } from "./flagTargeting";
 import { createHash } from "node:crypto";
 
 export const FLAG_TYPES = ["boolean", "string", "number"] as const;
@@ -89,16 +90,16 @@ export function describePlan(p: RolloutPlan): string {
 
 // ---------- governed content ----------
 
-export interface ServedState { enabled: boolean; onVariant: string; offVariant: string; rolloutPercent: number }
+export interface ServedState { enabled: boolean; onVariant: string; offVariant: string; rolloutPercent: number; /** Who the flag is for beyond the percentage; absent or null means everyone takes part in the rollout. */ targeting?: Targeting | null }
 
 /**
  * The exact content a flag change applies, as canonical JSON. Turning a flag off carries only what is
  * served when off, so it hashes the same as the flag's earlier off state: V19 then treats it as a revert
  * (no freeze or staging stops it; the environment's approval rule still applies).
  */
-export function flipContent(input: { flagKey: string; environmentSlug: string; enabled: boolean; onVariant: string; offVariant: string; variants: Variants; plan: RolloutPlan; /** Ties turning on to one request, so a halted attempt doesn't block a later, fixed one. */ requestId?: string }): string {
+export function flipContent(input: { flagKey: string; environmentSlug: string; enabled: boolean; onVariant: string; offVariant: string; variants: Variants; plan: RolloutPlan; targeting?: Targeting | null; /** Ties turning on to one request, so a halted attempt doesn't block a later, fixed one. */ requestId?: string }): string {
   const body = input.enabled
-    ? { v: 1, flag: input.flagKey, environment: input.environmentSlug, enabled: true, on: { variant: input.onVariant, value: input.variants[input.onVariant] ?? null }, off: { variant: input.offVariant, value: input.variants[input.offVariant] ?? null }, plan: { steps: input.plan.steps, stepMinutes: input.plan.stepMinutes }, ...(input.requestId ? { request: input.requestId } : {}) }
+    ? { v: 1, flag: input.flagKey, environment: input.environmentSlug, enabled: true, on: { variant: input.onVariant, value: input.variants[input.onVariant] ?? null }, off: { variant: input.offVariant, value: input.variants[input.offVariant] ?? null }, plan: { steps: input.plan.steps, stepMinutes: input.plan.stepMinutes }, ...(input.targeting ? { audience: canonicalTargeting(input.targeting) } : {}), ...(input.requestId ? { request: input.requestId } : {}) }
     : { v: 1, flag: input.flagKey, environment: input.environmentSlug, enabled: false, off: { variant: input.offVariant, value: input.variants[input.offVariant] ?? null } };
   return JSON.stringify(body);
 }
@@ -115,26 +116,28 @@ export function stepBlastRadius(enabled: boolean, step: number, current: ServedS
 }
 
 /** What the environment serves once a step is applied. */
-export function stateAfterStep(flip: { enabled: boolean; onVariant: string; offVariant: string }, step: number): ServedState {
-  return flip.enabled ? { enabled: true, onVariant: flip.onVariant, offVariant: flip.offVariant, rolloutPercent: step } : { enabled: false, onVariant: flip.onVariant, offVariant: flip.offVariant, rolloutPercent: 0 };
+export function stateAfterStep(flip: { enabled: boolean; onVariant: string; offVariant: string; targeting?: Targeting | null }, step: number): ServedState {
+  return flip.enabled ? { enabled: true, onVariant: flip.onVariant, offVariant: flip.offVariant, rolloutPercent: step, targeting: flip.targeting ?? null } : { enabled: false, onVariant: flip.onVariant, offVariant: flip.offVariant, rolloutPercent: 0, targeting: null };
 }
 
 export function servedStateOf(raw: unknown, fallback: ServedState): ServedState {
   const x = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   if (typeof x.enabled !== "boolean" || typeof x.onVariant !== "string" || typeof x.offVariant !== "string" || typeof x.rolloutPercent !== "number") return fallback;
-  return { enabled: x.enabled, onVariant: x.onVariant, offVariant: x.offVariant, rolloutPercent: Math.max(0, Math.min(100, Math.round(x.rolloutPercent))) };
+  return { enabled: x.enabled, onVariant: x.onVariant, offVariant: x.offVariant, rolloutPercent: Math.max(0, Math.min(100, Math.round(x.rolloutPercent))), targeting: x.enabled ? targetingOf(x.targeting) : null };
 }
 
 /** "On for 50% (variant on)", "Off (variant off)" */
 export function describeState(s: ServedState): string {
   if (!s.enabled) return `Off (serves ${s.offVariant})`;
+  const audience = describeTargeting(s.targeting ?? null);
+  if (audience.length) return `${s.rolloutPercent >= 100 ? `On (serves ${s.onVariant})` : `On for ${s.rolloutPercent}% of the audience (serves ${s.onVariant}; others ${s.offVariant})`}. ${audience.join(". ")}`;
   return s.rolloutPercent >= 100 ? `On for everyone (serves ${s.onVariant})` : `On for ${s.rolloutPercent}% (serves ${s.onVariant}; others ${s.offVariant})`;
 }
 
 // ---------- OpenFeature evaluation ----------
 
 /** OpenFeature resolution reasons and error codes used here. */
-export type EvalReason = "STATIC" | "SPLIT" | "DISABLED" | "DEFAULT";
+export type EvalReason = "STATIC" | "SPLIT" | "DISABLED" | "DEFAULT" | "TARGETING_MATCH";
 export type EvalErrorCode = "FLAG_NOT_FOUND" | "TARGETING_KEY_MISSING" | "PARSE_ERROR" | "INVALID_CONTEXT" | "GENERAL";
 
 export type Evaluation =
@@ -157,6 +160,13 @@ export function evaluateFlag(flag: EvaluableFlag, context: Record<string, unknow
   };
   const s = flag.state;
   if (!s.enabled || s.rolloutPercent <= 0) return serve(s.offVariant, "DISABLED");
+  const audience = s.targeting ?? null;
+  if (audience) {
+    const where = audienceDecision(audience, context);
+    if (where === "never" || where === "not_in_audience") return serve(s.offVariant, "TARGETING_MATCH");
+    if (where === "always_on") return serve(s.onVariant, "TARGETING_MATCH");
+    if (s.rolloutPercent >= 100) return serve(s.onVariant, "TARGETING_MATCH");
+  }
   if (s.rolloutPercent >= 100) return serve(s.onVariant, "STATIC");
   const tk = context.targetingKey;
   if (typeof tk !== "string" || tk.length === 0) return { ok: false, key: flag.key, errorCode: "TARGETING_KEY_MISSING", errorDetails: `${flag.key} is rolled out to ${s.rolloutPercent}%: send a targetingKey (such as a user or account id) so each one gets a stable answer.` };

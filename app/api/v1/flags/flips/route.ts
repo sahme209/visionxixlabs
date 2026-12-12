@@ -28,7 +28,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   const b = await readObject(req);
   if (b instanceof NextResponse) return b;
   return idempotentRequest(req, { organizationId: caller.organizationId, routePath: "POST /api/v1/flags/flips", body: b, headers: noStore, keepSuccessOnly: true }, async () => {
-    const r = await requestFlip(caller, { flagKey: b.flagKey, environment: b.environment, enabled: b.enabled, onVariant: b.onVariant, offVariant: b.offVariant, steps: b.steps, stepMinutes: b.stepMinutes, autoRevert: b.autoRevert, scheduledFor: b.scheduledFor, reason: b.reason });
+    const r = await requestFlip(caller, { flagKey: b.flagKey, environment: b.environment, enabled: b.enabled, onVariant: b.onVariant, offVariant: b.offVariant, steps: b.steps, stepMinutes: b.stepMinutes, autoRevert: b.autoRevert, scheduledFor: b.scheduledFor, reason: b.reason, targeting: b.targeting });
     if (!r.ok) return { status: r.status, body: { ok: false, error: r.error, ...(r.detail ? { detail: r.detail } : {}) } };
     return { status: 201, body: { ok: true, data: r.value } };
   });

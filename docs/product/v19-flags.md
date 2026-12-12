@@ -69,12 +69,25 @@ Both Flags screens (cockpit and desktop) read the same pure rule, `lib/flags/v19
 - Each environment with a change in flight shows its rollout as steps (10% · 50% · 100%) with the step serving now lit.
 - While anything is in flight the screen re-reads itself every 30 seconds (the cockpit only while the tab is visible), so nothing stale stays on screen.
 
+## Who gets it (audience)
+
+A change that turns a flag on can name an audience (`targeting` on the flip; "Who gets it" in the cockpit and desktop forms, and "Who gets it…" on a flag that is already on). Rules in `lib/flags/v19/flagTargeting.ts` (pure):
+
+- **Never for** these keys (`exclude`, up to 200): always the off variant. Wins over everything else.
+- **Always for** these keys (`include`, up to 200): the on variant at any rollout step, even 10%.
+- **Only where** attribute rules (up to 5, all must match): `in`, `not_in`, `starts_with`, `ends_with` against a context attribute (text, number or true/false compared as text). A missing attribute matches only `not_in`. Everyone else in this group then goes through the rollout percentage.
+- Answers decided by the audience carry reason `TARGETING_MATCH`; keys are the OpenFeature `targetingKey`.
+
+The audience is part of the change's content hash, so it is approved, audited, staged and reverted with the rest of the change. Turning a flag off ignores the audience (off content is unchanged, so turning off is still a return to the earlier off state). Automatic revert and the rollback note restore the earlier audience too. Changing the audience of a flag that is on is a new governed change ("Who gets it…", rollout "Everyone at once"). The forms edit one rule; more come from the API.
+
+Migration `20261212100000_v19_flags_targeting` adds `targeting` to `V19FlagState` and `V19FlagFlip` and must be applied to production with the deploy. Before it is applied, serving keeps working (no audience), but reading and changing flags fails.
+
 ## Limits in this version
 
 - The cockpit creates only on/off flags. String and number flags can be created through the HTTP API (`action: "create"` with `type` and `variants`).
-- There are no per-attribute targeting rules yet: a flag is off, on for everyone, or on for a percentage of targeting keys.
+- Audiences are lists and simple rules. There are no reusable segments and no percentage per rule yet.
 - Emergency bypass is not offered for flag changes. Turning a flag off is already the fast path.
-- The public docs guide is pending until the docs-index change (PR 963) lands, because adding a guide changes the generated docs files.
+- The public guide is `/docs/flags`.
 
 ## Proof
 

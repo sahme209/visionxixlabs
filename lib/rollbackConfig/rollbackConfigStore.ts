@@ -68,14 +68,14 @@ export async function readRollbackConfig(organizationId: string, executionId: st
     names.length ? prisma.releaseSecret.findMany({ where: { organizationId, name: { in: names }, environmentId: { in: ["", environment.id] } }, select: { name: true, environmentId: true, version: true, fingerprint: true } }) : Promise.resolve([]),
     names.length ? prisma.secretVersion.findMany({ where: { organizationId, name: { in: names }, environmentId: { in: ["", environment.id] } }, select: { name: true, environmentId: true, version: true, ciphertext: true }, take: 2000 }) : Promise.resolve([]),
     prisma.v19Flag.findMany({ where: { organizationId, archivedAt: null }, select: { id: true, key: true, name: true, defaultOnVariant: true, defaultOffVariant: true }, take: 500 }),
-    prisma.v19FlagState.findMany({ where: { organizationId, environmentId: environment.id }, select: { flagId: true, enabled: true, onVariant: true, offVariant: true, rolloutPercent: true } }),
+    prisma.v19FlagState.findMany({ where: { organizationId, environmentId: environment.id }, select: { flagId: true, enabled: true, onVariant: true, offVariant: true, rolloutPercent: true, targeting: true } }),
     prisma.v19FlagFlip.findMany({ where: { organizationId, environmentId: environment.id, startedAt: { not: null } }, select: { flagId: true, startedAt: true, completedAt: true, previousState: true }, orderBy: { startedAt: "asc" }, take: 2000 }),
   ]);
 
   const flagInputs: FlagNow[] = flags.map((f) => {
     const off: ServedState = { ...OFF, onVariant: f.defaultOnVariant, offVariant: f.defaultOffVariant };
     const st = states.find((s) => s.flagId === f.id);
-    const current: ServedState = st ? { enabled: st.enabled, onVariant: st.onVariant, offVariant: st.offVariant, rolloutPercent: st.rolloutPercent } : off;
+    const current: ServedState = st ? servedStateOf(st, off) : off;
     const changes = flips.filter((x) => x.flagId === f.id && x.startedAt).map((x) => ({ startedAt: x.startedAt!, completedAt: x.completedAt, previousState: servedStateOf(x.previousState, off) }));
     return { key: f.key, name: f.name, current, changes };
   });
@@ -115,7 +115,7 @@ export async function requestRestores(ctx: RollbackConfigCaller, executionId: st
       const r = await requestSecretChange({ organizationId: ctx.organizationId, userId: ctx.userId, canManage: ctx.canManageSecrets }, { action: "rollback", name: item.name, environmentId: item.environmentId, rollbackToVersion: item.thenVersion, reason });
       outcomes.push(r.ok ? { id: item.id, ok: true, status: r.value.status } : { id: item.id, ok: false, status: "refused", error: r.error, ...(r.detail ? { detail: r.detail } : {}) });
     } else if (item.then) {
-      const r = await requestFlip({ organizationId: ctx.organizationId, userId: ctx.userId, canChange: ctx.canChangeFlags }, { flagKey: item.key, environment: read.environmentSlug, enabled: item.then.enabled, onVariant: item.then.onVariant, offVariant: item.then.offVariant, steps: [100], reason });
+      const r = await requestFlip({ organizationId: ctx.organizationId, userId: ctx.userId, canChange: ctx.canChangeFlags }, { flagKey: item.key, environment: read.environmentSlug, enabled: item.then.enabled, onVariant: item.then.onVariant, offVariant: item.then.offVariant, steps: [100], reason, ...(item.then.enabled && item.then.targeting ? { targeting: item.then.targeting } : {}) });
       outcomes.push(r.ok ? { id: item.id, ok: true, status: r.value.status } : { id: item.id, ok: false, status: "refused", error: r.error, ...(r.detail ? { detail: r.detail } : {}) });
     }
   }

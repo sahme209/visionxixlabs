@@ -2,6 +2,7 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/db";
+import { Prisma } from "@/lib/prismaClient";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { changeWindowGate } from "@/lib/releaseops/releaseGates";
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
@@ -11,6 +12,7 @@ import {
   stateAfterStep, stepBlastRadius, validateFlagDefinition, validatePlan, variantsOf,
   type FlagType, type ServedState, type Variants,
 } from "./flagKernel";
+import { describeTargeting, targetingOf, validateTargeting, type Targeting } from "./flagTargeting";
 
 /**
  * V19 Flags (IO boundary). Creating a flag and changing what it serves. Every change to what an environment
@@ -40,7 +42,13 @@ async function audit(organizationId: string, kind: string, subjectId: string, su
 interface FlagRow { id: string; organizationId: string; key: string; name: string; type: string; variants: unknown; defaultOnVariant: string; defaultOffVariant: string }
 interface EnvRow { id: string; slug: string; name: string; tier: string; changeWindowRuleJson: unknown }
 
-function offState(flag: FlagRow): ServedState { return { enabled: false, onVariant: flag.defaultOnVariant, offVariant: flag.defaultOffVariant, rolloutPercent: 0 }; }
+function offState(flag: FlagRow): ServedState { return { enabled: false, onVariant: flag.defaultOnVariant, offVariant: flag.defaultOffVariant, rolloutPercent: 0, targeting: null }; }
+/** A stored state row as what is served. The audience only counts while the flag is on. */
+function stateOfRow(s: { enabled: boolean; onVariant: string; offVariant: string; rolloutPercent: number; targeting?: unknown }): ServedState {
+  return { enabled: s.enabled, onVariant: s.onVariant, offVariant: s.offVariant, rolloutPercent: s.rolloutPercent, targeting: s.enabled ? targetingOf(s.targeting) : null };
+}
+const jsonOf = (v: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(v)) as Prisma.InputJsonValue;
+const targetingColumn = (t: Targeting | null | undefined) => (t ? jsonOf(t) : Prisma.DbNull);
 
 /**
  * Make sure the flag has a served state in every environment. A new state starts off, and its off content
@@ -91,6 +99,8 @@ export interface FlipView {
   autoRevert: boolean; reason: string; status: string; currentStep: number; currentPercent: number | null; scheduledFor: string | null; nextStepAt: string | null;
   holdReason: string | null; blockedReason: string | null; blockedDetail: string | null; revertedReason: string | null; changeId: string | null; approvalRequestId: string | null;
   requestedBy: string; createdAt: string; completedAt: string | null;
+  /** Who gets it once on: null means everyone. `audience` says it in plain words. */
+  targeting: Targeting | null; audience: string | null;
 }
 export interface FlagView {
   id: string; key: string; name: string; description: string; type: FlagType; variants: Variants; defaultOnVariant: string; defaultOffVariant: string; createdAt: string;
@@ -98,13 +108,15 @@ export interface FlagView {
   recentFlips: FlipView[];
 }
 
-function flipView(f: { id: string; environmentId: string; enabled: boolean; onVariant: string; offVariant: string; steps: number[]; stepMinutes: number; autoRevert: boolean; reason: string; status: string; currentStep: number; scheduledFor: Date | null; nextStepAt: Date | null; holdReason: string | null; blockedReason: string | null; blockedDetail: string | null; revertedReason: string | null; changeId: string | null; approvalRequestId: string | null; requestedBy: string; createdAt: Date; completedAt: Date | null }, envName: string): FlipView {
+function flipView(f: { id: string; environmentId: string; enabled: boolean; onVariant: string; offVariant: string; steps: number[]; stepMinutes: number; autoRevert: boolean; reason: string; status: string; currentStep: number; scheduledFor: Date | null; nextStepAt: Date | null; holdReason: string | null; blockedReason: string | null; blockedDetail: string | null; revertedReason: string | null; changeId: string | null; approvalRequestId: string | null; requestedBy: string; createdAt: Date; completedAt: Date | null; targeting?: unknown }, envName: string): FlipView {
+  const targeting = f.enabled ? targetingOf(f.targeting) : null;
   return {
     id: f.id, environmentId: f.environmentId, environment: envName, enabled: f.enabled, onVariant: f.onVariant, offVariant: f.offVariant,
     plan: f.enabled ? describePlan({ steps: f.steps, stepMinutes: f.stepMinutes }) : "Off for everyone at once", steps: f.steps, stepMinutes: f.stepMinutes,
     autoRevert: f.autoRevert, reason: f.reason, status: f.status, currentStep: f.currentStep, currentPercent: f.currentStep >= 0 ? (f.enabled ? f.steps[f.currentStep] ?? null : 0) : null,
     scheduledFor: f.scheduledFor?.toISOString() ?? null, nextStepAt: f.nextStepAt?.toISOString() ?? null, holdReason: f.holdReason, blockedReason: f.blockedReason, blockedDetail: f.blockedDetail,
     revertedReason: f.revertedReason, changeId: f.changeId, approvalRequestId: f.approvalRequestId, requestedBy: f.requestedBy, createdAt: f.createdAt.toISOString(), completedAt: f.completedAt?.toISOString() ?? null,
+    targeting, audience: targeting ? describeTargeting(targeting).join(". ") : null,
   };
 }
 
@@ -128,7 +140,7 @@ export async function readFlags(organizationId: string): Promise<FlagsResult<Fla
         id: f.id, key: f.key, name: f.name, description: f.description, type: f.type as FlagType, variants, defaultOnVariant: f.defaultOnVariant, defaultOffVariant: f.defaultOffVariant, createdAt: f.createdAt.toISOString(),
         environments: environments.map((e) => {
           const s = states.find((x) => x.flagId === f.id && x.environmentId === e.id);
-          const state: ServedState = s ? { enabled: s.enabled, onVariant: s.onVariant, offVariant: s.offVariant, rolloutPercent: s.rolloutPercent } : offState(f);
+          const state: ServedState = s ? stateOfRow(s) : offState(f);
           const open = mine.find((x) => x.environmentId === e.id && (OPEN_STATUSES as readonly string[]).includes(x.status));
           return { environmentId: e.id, environment: e.name, slug: e.slug, tier: e.tier, state, summary: describeState(state), version: s?.version ?? 1, openFlip: open ? flipView(open, e.name) : null };
         }),
@@ -145,6 +157,8 @@ export async function readFlags(organizationId: string): Promise<FlagsResult<Fla
 export interface FlipRequest {
   flagKey: unknown; environment: unknown; enabled: unknown; onVariant?: unknown; offVariant?: unknown;
   steps?: unknown; stepMinutes?: unknown; autoRevert?: unknown; scheduledFor?: unknown; reason: unknown;
+  /** Who gets it while on: { include?, exclude?, rules? }. Left out or empty means everyone. Ignored when turning off. */
+  targeting?: unknown;
 }
 
 /**
@@ -161,6 +175,9 @@ export async function requestFlip(ctx: FlagsCaller, req: FlipRequest, now = new 
   const plan = req.enabled ? validatePlan(req.steps, req.stepMinutes) : { ok: true as const, value: { steps: [100], stepMinutes: 0 } };
   if (!plan.ok) return fail(422, plan.error);
   if (req.autoRevert !== undefined && typeof req.autoRevert !== "boolean") return fail(422, "auto_revert_invalid");
+  const audience = req.enabled ? validateTargeting(req.targeting) : { ok: true as const, value: null };
+  if (!audience.ok) return fail(422, audience.error);
+  const targeting = audience.value;
   let scheduledFor: Date | null = null;
   if (req.scheduledFor !== undefined && req.scheduledFor !== null) {
     const t = typeof req.scheduledFor === "string" ? new Date(req.scheduledFor) : null;
@@ -178,12 +195,12 @@ export async function requestFlip(ctx: FlagsCaller, req: FlipRequest, now = new 
     const offVariant = req.offVariant === undefined ? flag.defaultOffVariant : req.offVariant;
     if (typeof onVariant !== "string" || !(onVariant in variants) || typeof offVariant !== "string" || !(offVariant in variants) || onVariant === offVariant) return fail(422, "variant_invalid");
     const stateRow = await prisma.v19FlagState.findFirst({ where: { flagId: flag.id, environmentId: env.id } });
-    const previous: ServedState = stateRow ? { enabled: stateRow.enabled, onVariant: stateRow.onVariant, offVariant: stateRow.offVariant, rolloutPercent: stateRow.rolloutPercent } : offState(flag);
+    const previous: ServedState = stateRow ? stateOfRow(stateRow) : offState(flag);
     if (!req.enabled && !previous.enabled && previous.offVariant === offVariant) return fail(409, "flag_already_off");
 
     const id = `flp_${randomUUID().replace(/-/g, "")}`;
     // Turning off carries no request id, so it matches the flag's earlier off state and counts as returning to it.
-    const content = flipContent({ flagKey: flag.key, environmentSlug: env.slug, enabled: req.enabled, onVariant, offVariant, variants, plan: plan.value, requestId: id });
+    const content = flipContent({ flagKey: flag.key, environmentSlug: env.slug, enabled: req.enabled, onVariant, offVariant, variants, plan: plan.value, requestId: id, targeting });
 
     // One open change per flag and environment: a new request replaces any that hasn't changed anything yet.
     const open = await prisma.v19FlagFlip.findMany({ where: { flagId: flag.id, environmentId: env.id, status: { in: [...OPEN_STATUSES] } }, select: { id: true, currentStep: true } });
@@ -193,9 +210,9 @@ export async function requestFlip(ctx: FlagsCaller, req: FlipRequest, now = new 
     await prisma.v19FlagFlip.create({ data: {
       id, organizationId: ctx.organizationId, flagId: flag.id, environmentId: env.id, requestedBy: ctx.userId, enabled: req.enabled, onVariant, offVariant,
       steps: plan.value.steps, stepMinutes: plan.value.stepMinutes, autoRevert: req.autoRevert === undefined ? true : req.autoRevert, reason,
-      contentHash: sha256Hex(content), status: scheduledFor ? "scheduled" : "awaiting_approval", scheduledFor, previousState: { ...previous },
+      contentHash: sha256Hex(content), status: scheduledFor ? "scheduled" : "awaiting_approval", scheduledFor, previousState: jsonOf(previous), ...(targeting ? { targeting: jsonOf(targeting) } : {}),
     } });
-    await audit(ctx.organizationId, "flag.change_requested", flag.id, `${flag.key} in ${env.name}: ${req.enabled ? `turn on (${onVariant}), ${describePlan(plan.value)}` : `turn off (${offVariant})`}${scheduledFor ? `, scheduled for ${scheduledFor.toISOString()}` : ""}. ${reason}`, ctx.userId, { flipId: id, environmentId: env.id });
+    await audit(ctx.organizationId, "flag.change_requested", flag.id, `${flag.key} in ${env.name}: ${req.enabled ? `turn on (${onVariant}), ${describePlan(plan.value)}${targeting ? `. ${describeTargeting(targeting).join(". ")}` : ""}` : `turn off (${offVariant})`}${scheduledFor ? `, scheduled for ${scheduledFor.toISOString()}` : ""}. ${reason}`, ctx.userId, { flipId: id, environmentId: env.id, ...(targeting ? { targeting } : {}) });
     if (!scheduledFor) await advanceFlip(id, now);
     const after = await prisma.v19FlagFlip.findFirst({ where: { id } });
     return { ok: true, value: flipView(after!, env.name) };
@@ -204,11 +221,11 @@ export async function requestFlip(ctx: FlagsCaller, req: FlipRequest, now = new 
   }
 }
 
-interface FlipRow { id: string; organizationId: string; flagId: string; environmentId: string; requestedBy: string; enabled: boolean; onVariant: string; offVariant: string; steps: number[]; stepMinutes: number; autoRevert: boolean; reason: string; contentHash: string; status: string; currentStep: number; scheduledFor: Date | null; nextStepAt: Date | null; holdReason: string | null; changeId: string | null; approvalRequestId: string | null; previousState: unknown; updatedAt: Date }
+interface FlipRow { id: string; organizationId: string; flagId: string; environmentId: string; requestedBy: string; enabled: boolean; onVariant: string; offVariant: string; steps: number[]; stepMinutes: number; autoRevert: boolean; reason: string; contentHash: string; status: string; currentStep: number; scheduledFor: Date | null; nextStepAt: Date | null; holdReason: string | null; changeId: string | null; approvalRequestId: string | null; previousState: unknown; updatedAt: Date; targeting?: unknown }
 
 function contentOf(flip: FlipRow, flag: FlagRow, env: EnvRow): string {
   const variants = variantsOf(flag.variants);
-  return flipContent({ flagKey: flag.key, environmentSlug: env.slug, enabled: flip.enabled, onVariant: flip.onVariant, offVariant: flip.offVariant, variants, plan: { steps: flip.steps, stepMinutes: flip.stepMinutes }, requestId: flip.id });
+  return flipContent({ flagKey: flag.key, environmentSlug: env.slug, enabled: flip.enabled, onVariant: flip.onVariant, offVariant: flip.offVariant, variants, plan: { steps: flip.steps, stepMinutes: flip.stepMinutes }, requestId: flip.id, targeting: flip.enabled ? targetingOf(flip.targeting) : null });
 }
 
 const HOLD_TEXT: Record<string, string> = {
@@ -249,12 +266,12 @@ export async function advanceFlip(flipId: string, now = new Date()): Promise<voi
       if (!window.ok) { await set({ holdReason: HOLD_TEXT[window.error] ?? window.error }); return; }
     }
     const stateRow = await prisma.v19FlagState.findFirst({ where: { flagId: flag.id, environmentId: env.id } });
-    const current: ServedState = stateRow ? { enabled: stateRow.enabled, onVariant: stateRow.onVariant, offVariant: stateRow.offVariant, rolloutPercent: stateRow.rolloutPercent } : offState(flag);
+    const current: ServedState = stateRow ? stateOfRow(stateRow) : offState(flag);
     const content = contentOf(flip, flag, env);
     const step = flip.steps[stepIndex];
     const submitted = await submitChange({
       organizationId: flip.organizationId, apiKeyId: FLAGS_SUBMITTER, actorUserId: flip.requestedBy, environmentSlug: env.slug, kind: "feature_flag", target: flagTarget(flag.key),
-      summary: `${flip.enabled ? `Turn on ${flag.key} (${flip.onVariant}) for ${step}%${flip.steps.length > 1 ? `, step ${stepIndex + 1} of ${flip.steps.length}` : ""}` : `Turn off ${flag.key} (${flip.offVariant})`}: ${flip.reason}`.slice(0, 2000),
+      summary: `${flip.enabled ? `Turn on ${flag.key} (${flip.onVariant}) for ${step}%${flip.targeting && targetingOf(flip.targeting) ? " of its audience" : ""}${flip.steps.length > 1 ? `, step ${stepIndex + 1} of ${flip.steps.length}` : ""}` : `Turn off ${flag.key} (${flip.offVariant})`}: ${flip.reason}`.slice(0, 2000),
       contentHash: flip.contentHash, content, blastRadiusPercent: stepBlastRadius(flip.enabled, step, current), destructive: false,
       rollbackPlan: "V19 Flags returns the flag to what it served before this change in one step, automatically on a failed health signal or from the cockpit.",
       executorIdentity: null, changeTicket: null, agentId: null, emergency: false, emergencyReason: null,
@@ -296,8 +313,8 @@ export async function advanceFlip(flipId: string, now = new Date()): Promise<voi
     await set({ holdReason: HOLD_TEXT[applied.error] ?? `Waiting: ${applied.error.replace(/_/g, " ")}` });
     return;
   }
-  const after = stateAfterStep(flip, flip.steps[stepIndex]);
-  await prisma.v19FlagState.updateMany({ where: { flagId: flag.id, environmentId: env.id }, data: { enabled: after.enabled, onVariant: after.onVariant, offVariant: after.offVariant, rolloutPercent: after.rolloutPercent, lastChangeId: changeId, version: { increment: 1 } } });
+  const after = stateAfterStep({ ...flip, targeting: targetingOf(flip.targeting) }, flip.steps[stepIndex]);
+  await prisma.v19FlagState.updateMany({ where: { flagId: flag.id, environmentId: env.id }, data: { enabled: after.enabled, onVariant: after.onVariant, offVariant: after.offVariant, rolloutPercent: after.rolloutPercent, targeting: targetingColumn(after.targeting), lastChangeId: changeId, version: { increment: 1 } } });
   const last = stepIndex === flip.steps.length - 1;
   await set({ currentStep: stepIndex, status: last ? "applied" : "rolling_out", nextStepAt: last ? new Date(now.getTime() + WATCH_MINUTES_AFTER_LAST_STEP * 60_000) : new Date(now.getTime() + flip.stepMinutes * 60_000), holdReason: null, approvalRequestId: applied.change.approvalId ?? flip.approvalRequestId, ...(stepIndex === 0 ? { startedAt: now } : {}), ...(last ? { completedAt: now } : {}) });
   await audit(flip.organizationId, "flag.step_applied", flag.id, `${flag.key} in ${env.name}: ${describeState(after)}${flip.steps.length > 1 ? ` (step ${stepIndex + 1} of ${flip.steps.length})` : ""}`, flip.requestedBy, { flipId: flip.id, changeId, approvalId: applied.change.approvalId ?? null });
@@ -364,7 +381,7 @@ export async function revertFlipAutomatically(flipId: string, reasons: string[],
     rollbackPlan: null, executorIdentity: null, changeTicket: null, submittedByApiKeyId: FLAGS_AUTO_SUBMITTER, requestedBy: FLAGS_SYSTEM_ACTOR, agentId: null, emergency: false,
     status: "applied", appliedAt: now, outcomeAt: now, contentBytes: Buffer.byteLength(content, "utf8"), contentEntries: 1,
   } });
-  await prisma.v19FlagState.updateMany({ where: { flagId: flag.id, environmentId: env.id }, data: { enabled: previous.enabled, onVariant: previous.onVariant, offVariant: previous.offVariant, rolloutPercent: previous.enabled ? previous.rolloutPercent : 0, lastChangeId: change.id, version: { increment: 1 } } });
+  await prisma.v19FlagState.updateMany({ where: { flagId: flag.id, environmentId: env.id }, data: { enabled: previous.enabled, onVariant: previous.onVariant, offVariant: previous.offVariant, rolloutPercent: previous.enabled ? previous.rolloutPercent : 0, targeting: targetingColumn(previous.enabled ? previous.targeting : null), lastChangeId: change.id, version: { increment: 1 } } });
   await audit(flip.organizationId, "flag.auto_reverted", flag.id, `${flag.key} in ${env.name} returned to ${describeState(previous)} by V19 after ${source} reported: ${reasons.join("; ") || "unhealthy"}`, null, { flipId: flip.id, changeId: change.id, haltedChangeId: flip.changeId, source });
   try { await dispatchWebhookEvent({ organizationId: flip.organizationId, eventKind: "change.halted", data: { changeId: flip.changeId, environmentId: env.id, target: flagTarget(flag.key), reasons, rollbackPlan: "V19 Flags already returned the flag to its previous state." }, fireImmediately: true }); } catch { /* best-effort */ }
   return true;
@@ -379,13 +396,19 @@ export async function readServedFlags(organizationId: string, environmentSlug: s
   try {
     const env = await prisma.environment.findFirst({ where: { organizationId, slug: environmentSlug }, select: { id: true } });
     if (!env) return null;
+    const stateWhere = { organizationId, environmentId: env.id };
+    const base = { flagId: true, enabled: true, onVariant: true, offVariant: true, rolloutPercent: true, version: true } as const;
     const [flags, states] = await Promise.all([
       prisma.v19Flag.findMany({ where: { organizationId, archivedAt: null }, select: { id: true, key: true, type: true, variants: true, defaultOnVariant: true, defaultOffVariant: true }, take: 1000 }),
-      prisma.v19FlagState.findMany({ where: { organizationId, environmentId: env.id }, select: { flagId: true, enabled: true, onVariant: true, offVariant: true, rolloutPercent: true, version: true } }),
+      // Until the audience column exists, flags keep serving as before (no state can have an audience yet).
+      prisma.v19FlagState.findMany({ where: stateWhere, select: { ...base, targeting: true } }).catch((e: unknown) => {
+        if ((e as { code?: string } | null)?.code !== "P2022") throw e;
+        return prisma.v19FlagState.findMany({ where: stateWhere, select: base }) as Promise<Array<{ flagId: string; enabled: boolean; onVariant: string; offVariant: string; rolloutPercent: number; version: number; targeting?: unknown }>>;
+      }),
     ]);
     return { environmentId: env.id, flags: flags.map((f) => {
       const s = states.find((x) => x.flagId === f.id);
-      return { key: f.key, type: f.type as FlagType, variants: variantsOf(f.variants), state: s ? { enabled: s.enabled, onVariant: s.onVariant, offVariant: s.offVariant, rolloutPercent: s.rolloutPercent } : { enabled: false, onVariant: f.defaultOnVariant, offVariant: f.defaultOffVariant, rolloutPercent: 0 }, version: s?.version ?? 1 };
+      return { key: f.key, type: f.type as FlagType, variants: variantsOf(f.variants), state: s ? stateOfRow(s) : { enabled: false, onVariant: f.defaultOnVariant, offVariant: f.defaultOffVariant, rolloutPercent: 0, targeting: null }, version: s?.version ?? 1 };
     }) };
   } catch {
     return undefined;

@@ -1004,6 +1004,13 @@ with `reportFlagHealth({ environment, verdict: "unhealthy", reasons })`: every f
 rolling out, or finished within the hour, with automatic revert on, goes back to what it served before,
 recorded as a governed change made by V19. `listFlags()` shows every flag and what each environment serves.
 
+Limit who gets a flag while it is on with `targeting` on the same call:
+`{ include: ["acct_beta"], exclude: ["acct_big_bank"], rules: [{ attribute: "plan", op: "in", values: ["enterprise"] }] }`.
+Never (`exclude`) wins over Always (`include`); Always skips the rollout percentage; everyone else must match
+every rule (`in`, `not_in`, `starts_with`, `ends_with`; up to 5 rules, 200 keys per list), then the rollout
+decides. Rules read attributes from the evaluation context, and answers decided by the audience come back
+with reason `TARGETING_MATCH`. The audience is part of what gets approved, so changing it is a governed change.
+
 ## Deployment check results
 
 The cockpit's Checks page generates a GitHub Actions workflow that reports

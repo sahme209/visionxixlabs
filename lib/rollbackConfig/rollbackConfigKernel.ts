@@ -14,7 +14,9 @@
 import { checkUndo, UNDO_KIND_LABEL, type UndoInputFile, type UndoReport } from "../undoCheck/undoKernel";
 
 /** What a flag serves in one environment; the same shape as ServedState in lib/flags/v19/flagKernel.ts (not imported: that file needs node:crypto, and the desktop app reads this one). */
-export interface ServedState { enabled: boolean; onVariant: string; offVariant: string; rolloutPercent: number }
+/** `targeting` is the flag's audience while on ({ include, exclude, rules }, already normalised); null or absent means everyone. */
+export interface ServedState { enabled: boolean; onVariant: string; offVariant: string; rolloutPercent: number; targeting?: unknown }
+const audienceKey = (s: ServedState): string => (s.enabled && s.targeting ? JSON.stringify(s.targeting) : "");
 
 export interface TargetRun {
   executionId: string;
@@ -111,14 +113,15 @@ const sha7 = (s: string | null) => (s ? s.slice(0, 7) : "that deployment");
 
 export function describeServed(s: ServedState): string {
   if (!s.enabled) return `off (serves ${s.offVariant})`;
-  return s.rolloutPercent >= 100 ? `on for everyone (serves ${s.onVariant})` : `on for ${s.rolloutPercent}% (serves ${s.onVariant}, others ${s.offVariant})`;
+  const who = s.targeting ? " of a chosen audience" : "";
+  return s.rolloutPercent >= 100 ? `on for ${s.targeting ? "a chosen audience" : "everyone"} (serves ${s.onVariant})` : `on for ${s.rolloutPercent}%${who} (serves ${s.onVariant}, others ${s.offVariant})`;
 }
 
 /** Two served states serve the same thing. When off, only the off variant matters. */
 export function sameServed(a: ServedState, b: ServedState): boolean {
   if (a.enabled !== b.enabled) return false;
   if (!a.enabled) return a.offVariant === b.offVariant;
-  return a.onVariant === b.onVariant && a.offVariant === b.offVariant && a.rolloutPercent === b.rolloutPercent;
+  return a.onVariant === b.onVariant && a.offVariant === b.offVariant && a.rolloutPercent === b.rolloutPercent && audienceKey(a) === audienceKey(b);
 }
 
 /** Off, or on for everyone, can be requested in one governed flag change; a partial rollout can't. */
