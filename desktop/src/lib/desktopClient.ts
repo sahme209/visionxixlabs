@@ -2439,9 +2439,14 @@ export class DesktopClient {
     return this.get("/api/desktop/watch");
   }
 
-  /** Decisions other V19 services wait on for you (access, change tickets, batch flow changes). A list is null when unreadable. */
-  getOtherDecisions(): Promise<ApiResult<{ access: DecisionItem[] | null; changeTickets: DecisionItem[] | null; batch: DecisionItem[] | null }>> {
+  /** Decisions other V19 services wait on for you (access, change tickets, batch flow changes, paused releases). A list is null when unreadable; older servers omit `releasePauses`. */
+  getOtherDecisions(): Promise<ApiResult<{ access: DecisionItem[] | null; changeTickets: DecisionItem[] | null; batch: DecisionItem[] | null; releasePauses?: DecisionItem[] | null }>> {
     return this.get("/api/desktop/decisions");
+  }
+
+  /** Answers the manual step a deploy release is paused at. Continue starts the next part (every gate runs again); Stop cancels the run. */
+  answerReleasePause(runId: string, decision: "continue" | "abort", note: string, idempotencyKey: string): Promise<ApiResult<{ runId: string; outcome: "stopped" | "finished" | "next_part_started" }>> {
+    return this.post("/api/desktop/release-pauses", { runId, decision, note }, { "Idempotency-Key": idempotencyKey });
   }
 
   /** Which V19 services one repository uses, with the free first step for each it doesn't (read-only). */
