@@ -9466,6 +9466,38 @@ model CodeMergeQueueEntry {
   @@index([state, updatedAt])
 }
 
+/// A reaction (GitHub's eight) a V19 person gave on a V19 Code pull request, issue or comment.
+/// Kept in V19 because the server only knows V19's own account.
+model CodeReaction {
+  id             String   @id @default(cuid())
+  organizationId String
+  /// The V19 Code repository (Repository.id).
+  repositoryId   String
+  /// pull:<n> | issue:<n> | comment:<server comment id>
+  subject        String
+  /// +1 | -1 | laugh | hooray | confused | heart | rocket | eyes
+  emoji          String
+  userId         String
+  userName       String
+  createdAt      DateTime @default(now())
+
+  @@unique([organizationId, repositoryId, subject, userId, emoji])
+  @@index([organizationId, repositoryId, subject])
+}
+
+/// A person's own saved reply, offered in every V19 Code comment box (GitHub saved replies).
+model CodeSavedReply {
+  id             String   @id @default(cuid())
+  organizationId String
+  userId         String
+  title          String
+  body           String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId, userId])
+}
+
 /// A deploy process: the ordered steps a deploy runs (lib/deployProcess/processKernel.ts). The steps live in
 /// immutable DeployProcessVersion rows; currentVersion names the one in use (0 = no version yet).
 model DeployProcess {

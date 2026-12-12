@@ -92,6 +92,7 @@ export const ACCOUNT_USER_TABLES: readonly string[] = [
   "MultiCloudReadinessReport",
   "TerraformExecutionJob",
   "EnterpriseAdmin",
+  "CodeSavedReply",
 ];
 
 /** Receipt keys for account rows, so they never collide with workspace table names. */
