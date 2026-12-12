@@ -48,6 +48,34 @@ Rollbacks skip the production guard, as they do for every other target.
 Promotion between environments still refuses runner deploys (`branch_policy_promotion_artifact_unverified`). That will
 change when releases (an immutable package) arrive in the deploy process work.
 
+## Windows servers (December 9, round 2)
+
+A deploy file with `"os": "windows"` runs on a Windows runner (`deploy/runner-windows`: `v19-runner.ps1`,
+`V19Deploy.psm1`, `install.ps1`). No migration: the platform comes from the server's reported OS
+(`HostingServer.facts.os`, `serverPlatform` in `lib/runnerDeploy/windowsSteps.ts`).
+
+- Install: Windows Server 2019 or later, PowerShell 5.1, as an administrator `install.ps1 -Url … -EnrollmentToken …`.
+  Scheduled task "V19 Runner" as SYSTEM, at startup, restarts every minute on failure. Credential file readable by
+  SYSTEM and Administrators only.
+- A Windows server claims deploys only (never test jobs or Agent sandbox runs). A file whose `os` differs from the
+  target server's is refused by the desktop preflight and `runGovernedDeploy` (`runner_platform_mismatch`, 409), at
+  claim (the deploy fails with that reason) and by the runner (`pipeline_refused_by_runner`). `.v19/ci.json` stays
+  Linux (`pipeline_invalid_os`).
+- Steps are `run` (PowerShell) or typed `kind` + `with`: `iis_app_pool`, `iis_site`, `windows_service`, `http_check`.
+  `expandWindowsProcess` validates every setting (unknown settings refused, paths stay inside the commit, https needs a
+  40-hex certificate thumbprint, accounts are built-in or gMSA, no passwords) and turns the step into one
+  `Invoke-V19… -Spec '<base64 JSON>'` call, so settings are data and never code. Typed steps on a Linux file are
+  refused (`step_kind_needs_windows`); a Windows file has no `image` or `packages`.
+- `iis_site` and `windows_service` install into a new release folder
+  (`%ProgramData%\V19\apps\<app>\releases\<execution>`, last 3 kept by default), check it (an address for sites,
+  still running after 5 s for services) and put the release before back when the check fails. Outputs
+  `site_release` / `service_release`.
+- Stop and time limits kill the step's whole process tree (`taskkill /T`). Secrets are masked in the log.
+
+Tested on GitHub's Windows Server 2022 runners against a stand-in V19 (`.github/workflows/windows-runner.yml`:
+two deploys, a failing site check and a crashing service that both go back, Stop, a time limit, a refused Linux file,
+secrets masked, outputs read). Not yet seen on a customer server; never claim one until observed. Steps run as SYSTEM.
+
 ## Safety
 
 - The 5-minute sweep (in `/api/cron/forgejo-merge-checks`) handles three cases:

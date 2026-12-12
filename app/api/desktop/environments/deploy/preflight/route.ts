@@ -16,6 +16,7 @@ import { workflowVariablesEnabled } from "@/lib/releaseops/deploymentConfigSnaps
 import { observeDeploymentExecution } from "@/lib/releaseops/observeDeploymentExecution";
 import { readDeployProcessAt, runnerTargetFor } from "@/lib/runnerDeploy/runnerDeployStore";
 import { deployProcessMessage } from "@/lib/runnerDeploy/runnerDeployKernel";
+import { runnerPlatformMismatch } from "@/lib/runnerDeploy/windowsSteps";
 import { NextResponse, type NextRequest } from "next/server";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
 import { prisma } from "@/lib/db";
@@ -180,6 +181,8 @@ export async function POST(request: NextRequest): Promise<Response> {
     if (!reference.ok) return NextResponse.json({ ok: false, error: reference.error }, { status: 409 });
     const process = await readDeployProcessAt(token.token, parsed.owner, parsed.repo, reference.data.commitSha);
     if (!process.ok) return NextResponse.json({ ok: false, error: process.error.startsWith("deploy_process_invalid") ? "deploy_process_invalid" : process.error, message: deployProcessMessage(process.error) }, { status: process.error === "deploy_process_unreadable" ? 503 : 409 });
+    const mismatch = runnerPlatformMismatch(process.pipeline.os ?? "linux", runnerTarget.serverPlatform, runnerTarget.serverName);
+    if (mismatch) return NextResponse.json({ ok: false, error: "runner_platform_mismatch", message: mismatch }, { status: 409 });
     runnerSteps = process.pipeline.steps.map((step) => step.name);
   }
   if (!imageTarget && !workflowTarget && !runnerTarget) {

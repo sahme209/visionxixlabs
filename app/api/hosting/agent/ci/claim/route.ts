@@ -8,6 +8,7 @@ import { authenticateAgent } from "@/lib/hosting/hostingStore";
 import { claimCiJob } from "@/lib/ci/ciJobs";
 import { claimSandboxRun } from "@/lib/agentSandbox/sandboxStore";
 import { claimRunnerDeploy } from "@/lib/runnerDeploy/runnerDeployStore";
+import { serverPlatform } from "@/lib/runnerDeploy/windowsSteps";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -19,7 +20,9 @@ export async function POST(request: NextRequest): Promise<Response> {
   try {
     // Governed deploys for this server first (a person waits on them), then test jobs; a server an admin switched
     // on for Agent runs takes one of those when nothing else waits.
-    const job = await claimRunnerDeploy(server) ?? await claimCiJob(server) ?? await claimSandboxRun(server);
+    // A Windows runner takes deploys only: test jobs and Agent runs need the Linux test container.
+    const windows = serverPlatform(server.facts) === "windows";
+    const job = await claimRunnerDeploy(server) ?? (windows ? null : await claimCiJob(server) ?? await claimSandboxRun(server));
     return NextResponse.json({ ok: true, data: { job } }, { headers: noStore });
   } catch {
     return NextResponse.json({ ok: false, error: "ci_unavailable" }, { status: 503, headers: noStore });

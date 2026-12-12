@@ -80,6 +80,7 @@ import { checkSeparation } from "@/lib/releaseops/independentApprovalGate";
 import { describeAgents } from "@/lib/releaseops/agentAuthorship";
 import { runnerTargetFor, readDeployProcessAt, startRunnerDeploy } from "@/lib/runnerDeploy/runnerDeployStore";
 import { DEPLOY_PROCESS_PATH, deployPipeline, deployProcessMessage } from "@/lib/runnerDeploy/runnerDeployKernel";
+import { runnerPlatformMismatch } from "@/lib/runnerDeploy/windowsSteps";
 import type { CiPipeline } from "@/lib/ci/ciKernel";
 import {
   releaseDeploymentDispatch,
@@ -505,6 +506,8 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
   if (runnerTarget) {
     const process = await readDeployProcessAt(tokenResult.token, repo.owner, repo.repo, policy.sourceCommitSha).catch(() => ({ ok: false as const, error: "deploy_process_unreadable" as const }));
     if (!process.ok) return NextResponse.json({ ok: false, error: process.error.startsWith("deploy_process_invalid") ? "deploy_process_invalid" : process.error, message: deployProcessMessage(process.error) }, { status: process.error === "deploy_process_unreadable" ? 502 : 409 });
+    const mismatch = runnerPlatformMismatch(process.pipeline.os ?? "linux", runnerTarget.serverPlatform, runnerTarget.serverName);
+    if (mismatch) return NextResponse.json({ ok: false, error: "runner_platform_mismatch", message: mismatch }, { status: 409 });
     runnerProcess = process.pipeline;
   }
 
