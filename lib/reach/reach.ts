@@ -21,6 +21,7 @@ import { DEP_RULES, DEP_VERDICT_LABEL, type DepReviewReport } from "../depReview
 import { WF_RULES, WF_VERDICT_LABEL, type WfReviewReport } from "../workflowReview/workflowReviewRules";
 import { DF_RULES, DF_VERDICT_LABEL, type DfReviewReport } from "../imageReview/imageReviewRules";
 import { TF_RULES, TF_VERDICT_LABEL, type TfReviewReport } from "../tfReview/tfReviewRules";
+import { TF_ACTION_WORD, TF_PLAN_NODE_LABEL, TF_PLAN_RULES, TF_PLAN_VERDICT_LABEL, tfPlanCountsWords, type TfPlanReport } from "../tfPlan/tfPlanRules";
 
 export type ReachSource = "recorded" | "label" | "inferred" | "read";
 /** secret_change / flag_change / change: a governed change V19 applies itself (no commit, no diff). */
@@ -68,6 +69,8 @@ export interface ReachData {
     dockerfiles?: DfReviewReport;
     /** Terraform change review: what the change opens, makes public, unguards or removes, read from the files (no plan). */
     terraform?: TfReviewReport;
+    /** Terraform plan review: what Terraform or OpenTofu itself says it will do, from the plan CI sent for this commit. Absent when CI sent none. */
+    tfPlan?: TfPlanReport;
     /** The commits in the change, their authors and the ticket keys their messages name. Absent when the server did not list them. */
     commits?: ReachCommits;
     /** Reviews V19 tried to run and could not ("Dockerfile review"); said plainly so a missing node is never read as "nothing found". */
@@ -202,7 +205,7 @@ function laneItems(data: ReachData, lane: RhLane): LaneItem[] {
         facts: [r.detail ? { label: "Detail", value: r.detail } : null, { label: "Source", value: r.kind === "tests" ? "Recorded by V19 Runner" : "Recorded by V19 Hosting" }],
       },
     }));
-    case "code": return data.code.state === "read" ? [...(data.code.commits?.total ? [commitsItem(data, data.code.commits)] : []), ...(data.code.kube ? [kubeItem(data, data.code.kube)] : []), ...(data.code.deps ? [depsItem(data, data.code.deps)] : []), ...(data.code.workflows ? [workflowsItem(data, data.code.workflows)] : []), ...(data.code.dockerfiles ? [dockerfilesItem(data, data.code.dockerfiles)] : []), ...(data.code.terraform ? [terraformItem(data, data.code.terraform)] : []), ...(data.code.undo ? [undoItem(data, data.code.undo)] : []), ...data.code.areas.filter((a) => a.area !== "tests" && a.area !== "docs" && !(a.area === "dependencies" && data.code.deps && data.code.deps.verdict !== "not_checked") && !(a.area === "ci_cd" && workflowsCover(data.code.workflows, a.files))).map((a): LaneItem => ({
+    case "code": return [...(data.code.state === "read" && data.code.commits?.total ? [commitsItem(data, data.code.commits)] : []), ...(data.code.tfPlan ? [tfPlanItem(data, data.code.tfPlan)] : []), ...(data.code.state === "read" ? [...(data.code.kube ? [kubeItem(data, data.code.kube)] : []), ...(data.code.deps ? [depsItem(data, data.code.deps)] : []), ...(data.code.workflows ? [workflowsItem(data, data.code.workflows)] : []), ...(data.code.dockerfiles ? [dockerfilesItem(data, data.code.dockerfiles)] : []), ...(data.code.terraform ? [terraformItem(data, data.code.terraform)] : []), ...(data.code.undo ? [undoItem(data, data.code.undo)] : []), ...data.code.areas.filter((a) => a.area !== "tests" && a.area !== "docs" && !(a.area === "dependencies" && data.code.deps && data.code.deps.verdict !== "not_checked") && !(a.area === "ci_cd" && workflowsCover(data.code.workflows, a.files))).map((a): LaneItem => ({
       id: `code:${a.area}`, label: AREA_WORD[a.area] ?? a.area, source: "inferred", tone: SENSITIVE_AREAS.has(a.area) ? "wait" : "none",
       detail: {
         title: AREA_WORD[a.area] ?? a.area, kicker: "Code, inferred", tone: SENSITIVE_AREAS.has(a.area) ? "wait" : "none", steps: [],
@@ -212,7 +215,7 @@ function laneItems(data: ReachData, lane: RhLane): LaneItem[] {
           { label: "How V19 knows", value: "A guess from file names only. V19 did not read the code or run it." },
         ],
       },
-    }))] : [];
+    }))] : [])];
   }
 }
 
@@ -259,6 +262,34 @@ function terraformItem(data: ReachData, tf: TfReviewReport): LaneItem {
         tf.policy.off.length || tf.policy.changed.length ? { label: "Environment policy", value: [tf.policy.off.length ? `off: ${tf.policy.off.join(", ")}` : null, ...tf.policy.changed.map((c) => `${c.rule}: ${c.action}`)].filter(Boolean).join("; ") } : null,
         ...tf.files.filter((f) => f.note && f.state === "not_checked").slice(0, 4).map((f) => ({ label: f.path.split("/").pop() as string, value: f.note as string })),
         { label: "How V19 knows", value: "It read the Terraform files at both commits and compared them block by block. It ran no plan, so it cannot say what Terraform will really create, change or destroy. It did not open modules or follow variables, and it never copies a secret's value." },
+      ],
+    },
+  };
+}
+
+const TF_PLAN_TONE: Record<TfPlanReport["verdict"], RhTone> = { stop: "bad", look: "wait", routine: "ok", not_checked: "wait" };
+
+/** The Terraform plan review as a node in the code lane: what Terraform says it will do here, each finding with the fix, and how old the plan is. */
+function tfPlanItem(data: ReachData, plan: TfPlanReport): LaneItem {
+  const tone = TF_PLAN_TONE[plan.verdict];
+  const closeTone: CloseUpTone = tone === "bad" ? "bad" : tone === "ok" ? "ok" : "wait";
+  const steps: CloseUpStepInput[] = plan.findings.slice(0, 8).map((f) => ({
+    at: null, label: `${TF_PLAN_RULES[f.rule].label}${f.action === "block" ? " (policy: stop)" : ""}`, note: `${f.why} ${f.fix}${plan.plans.length > 1 ? ` (${f.plan})` : ""}`,
+    tone: f.action === "block" ? "bad" as const : "wait" as const,
+  }));
+  if (plan.findings.length > 8) steps.push({ at: null, label: `${plan.findings.length - 8} more not shown` });
+  const gone = plan.resources.filter((r) => r.action === "delete" || r.action === "replace").slice(0, 6);
+  return {
+    id: "code:tfplan", label: TF_PLAN_NODE_LABEL[plan.verdict], source: "read", tone,
+    detail: {
+      title: TF_PLAN_VERDICT_LABEL[plan.verdict], kicker: "Terraform plan review", tone: closeTone, steps,
+      facts: [
+        { label: "In short", value: plan.sentence },
+        ...plan.plans.slice(0, 4).map((p) => ({ label: `${p.root}${p.workspace ? ` (${p.workspace})` : ""}`, value: `${tfPlanCountsWords(p.counts)}. ${p.tool === "opentofu" ? "OpenTofu" : "Terraform"}${p.toolVersion ? ` ${p.toolVersion}` : ""}, sent ${p.receivedAt.slice(0, 16).replace("T", " ")} UTC${p.stale ? ", more than a day ago" : ""}${p.errored ? ", stopped on an error" : !p.complete ? ", not complete" : ""}.` })),
+        gone.length ? { label: "Destroyed or replaced", value: gone.map((r) => `${r.address} (${TF_ACTION_WORD[r.action]}${r.replaceBecause.length ? `: ${r.replaceBecause.slice(0, 3).join(", ")} forces it` : ""})`).join("; ") } : null,
+        { label: "Commit", value: short(data.subject.commit), mono: true },
+        plan.policy.off.length || plan.policy.changed.length ? { label: "Environment policy", value: [plan.policy.off.length ? `off: ${plan.policy.off.join(", ")}` : null, ...plan.policy.changed.map((c) => `${c.rule}: ${c.action}`)].filter(Boolean).join("; ") } : null,
+        { label: "How V19 knows", value: "Your CI ran the plan for this commit and sent what Terraform printed with terraform show -json. V19 did not run Terraform and cannot prove CI planned exactly this commit; it kept the addresses, actions and changed attribute names, never a value, and never read what Terraform marks sensitive." },
       ],
     },
   };
@@ -464,7 +495,7 @@ export function buildReach(input: { data: ReachData; width: number }): RhScene {
   const headline = parts.length ? `Reaches ${parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0]} in ${env}` : `Nothing on record in ${env} is tied to this yet`;
   const sensitive = data.code.state === "read" ? data.code.areas.filter((a) => SENSITIVE_AREAS.has(a.area)).map((a) => (AREA_WORD[a.area] ?? a.area).toLowerCase()) : [];
   const sub = data.code.state === "read"
-    ? `${plural(data.code.files, "file")} changed since ${short(data.code.base)}${sensitive.length ? `, touching ${sensitive.join(", ")}` : ""}.${data.code.kube && data.code.kube.verdict !== "routine" ? ` ${data.code.kube.sentence}` : ""}${data.code.deps && (data.code.deps.verdict === "stop" || data.code.deps.verdict === "look") ? ` ${data.code.deps.sentence}` : ""}${data.code.workflows && (data.code.workflows.verdict === "stop" || data.code.workflows.verdict === "look") ? ` ${data.code.workflows.sentence}` : ""}${data.code.dockerfiles && (data.code.dockerfiles.verdict === "stop" || data.code.dockerfiles.verdict === "look") ? ` ${data.code.dockerfiles.sentence}` : ""}${data.code.terraform && (data.code.terraform.verdict === "stop" || data.code.terraform.verdict === "look") ? ` ${data.code.terraform.sentence}` : ""}${data.code.undo ? ` ${data.code.undo.sentence}` : data.code.rollback === "needs_plan" ? " A clean rollback may not be possible." : ""}${data.code.reviewsFailed?.length ? ` V19 could not run the ${listWords(data.code.reviewsFailed)} this time; check ${data.code.reviewsFailed.length === 1 ? "that part" : "those parts"} by hand.` : ""}`
+    ? `${plural(data.code.files, "file")} changed since ${short(data.code.base)}${sensitive.length ? `, touching ${sensitive.join(", ")}` : ""}.${data.code.kube && data.code.kube.verdict !== "routine" ? ` ${data.code.kube.sentence}` : ""}${data.code.deps && (data.code.deps.verdict === "stop" || data.code.deps.verdict === "look") ? ` ${data.code.deps.sentence}` : ""}${data.code.workflows && (data.code.workflows.verdict === "stop" || data.code.workflows.verdict === "look") ? ` ${data.code.workflows.sentence}` : ""}${data.code.dockerfiles && (data.code.dockerfiles.verdict === "stop" || data.code.dockerfiles.verdict === "look") ? ` ${data.code.dockerfiles.sentence}` : ""}${data.code.terraform && (data.code.terraform.verdict === "stop" || data.code.terraform.verdict === "look") ? ` ${data.code.terraform.sentence}` : ""}${data.code.tfPlan && data.code.tfPlan.verdict !== "routine" ? ` ${data.code.tfPlan.sentence}` : ""}${data.code.undo ? ` ${data.code.undo.sentence}` : data.code.rollback === "needs_plan" ? " A clean rollback may not be possible." : ""}${data.code.reviewsFailed?.length ? ` V19 could not run the ${listWords(data.code.reviewsFailed)} this time; check ${data.code.reviewsFailed.length === 1 ? "that part" : "those parts"} by hand.` : ""}`
     : data.subject.kind === "agent_request" ? `The agent's own words: ${clip(data.subject.summary ?? "", 140)}`
       : CHANGE_KINDS.has(data.subject.kind) && data.subject.summary ? `What changes: ${clip(data.subject.summary, 160)}` : data.code.note ?? "";
   const bad = history.filter((h) => BAD.has(h.outcome));
@@ -578,7 +609,7 @@ export function reachChanges(before: ReachData, after: ReachData, max = 4): stri
   for (const f of before.flags) if (!after.flags.some((x) => x.key === f.key)) out.push(`Flag ${f.name} turned off here.`);
   if (before.code.state === "read" && after.code.state === "read" && (before.code.files !== after.code.files || before.code.base !== after.code.base)) out.push(`The diff is now ${plural(after.code.files, "file")} since ${short(after.code.base)}.`);
   if (before.code.state === "read" && after.code.state === "read") {
-    for (const [word, was, now] of [["Kubernetes", before.code.kube, after.code.kube], ["dependency", before.code.deps, after.code.deps], ["workflow", before.code.workflows, after.code.workflows], ["Dockerfile", before.code.dockerfiles, after.code.dockerfiles], ["Terraform", before.code.terraform, after.code.terraform]] as const) {
+    for (const [word, was, now] of [["Kubernetes", before.code.kube, after.code.kube], ["dependency", before.code.deps, after.code.deps], ["workflow", before.code.workflows, after.code.workflows], ["Dockerfile", before.code.dockerfiles, after.code.dockerfiles], ["Terraform", before.code.terraform, after.code.terraform], ["Terraform plan", before.code.tfPlan, after.code.tfPlan]] as const) {
       if ((was?.verdict ?? null) !== (now?.verdict ?? null)) out.push(now ? `The ${word} review now says: ${REVIEW_WORD[now.verdict] ?? now.verdict}.` : `The change no longer touches what the ${word} review reads.`);
     }
   }

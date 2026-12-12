@@ -23,6 +23,8 @@ import type { KubeReviewReport } from "@/lib/kubeReview/kubeReviewKernel";
 import { readWorkflowReview } from "@/lib/workflowReview/workflowReviewRead";
 import { readDockerfileReview } from "@/lib/imageReview/imageReviewRead";
 import { readTerraformReview } from "@/lib/tfReview/tfReviewRead";
+import { judgeTfPlans } from "@/lib/tfPlan/tfPlanKernel";
+import { readTfPlans } from "@/lib/tfPlan/tfPlanStore";
 import { readDepReview } from "@/lib/depReview/depReviewRead";
 import { forgejoChangedFiles } from "./reachForgejo";
 import { summarizeCommits, type ReachCommits } from "./commitList";
@@ -147,7 +149,7 @@ export async function readReach(organizationId: string, ref: ReachSubjectRef, no
     environmentId = row.environmentId; repository = null;
   }
 
-  const environment = environmentId ? await safe(prisma.environment.findFirst({ where: { id: environmentId, organizationId }, select: { id: true, name: true, tier: true, tags: true } }), null) : null;
+  const environment = environmentId ? await safe(prisma.environment.findFirst({ where: { id: environmentId, organizationId }, select: { id: true, name: true, slug: true, tier: true, tags: true } }), null) : null;
   const customers = (environment?.tags ?? []).map((t) => { const i = t.indexOf(":"); return i > 0 ? { key: t.slice(0, i).toLowerCase(), value: t.slice(i + 1) } : null; })
     .filter((t): t is { key: string; value: string } => Boolean(t && LABEL_KEYS.has(t.key) && t.value));
 
@@ -270,6 +272,12 @@ export async function readReach(organizationId: string, ref: ReachSubjectRef, no
     });
   }
 
+  // Terraform plan: what Terraform itself says it will do for this commit, from the plans CI sent. Read even when the diff
+  // could not be, because a first deploy has no live commit to compare with but its plan still says what it creates.
+  if (repository && subject.commit && opts.code !== false) {
+    const tfPlan = judgeTfPlans({ records: await readTfPlans(organizationId, repository, subject.commit), environment: environment ? { slug: environment.slug, name: environment.name } : null, tags: environment?.tags ?? [], now: new Date() });
+    if (tfPlan) code = { ...code, tfPlan };
+  }
   const body: Omit<ReachData, "digest" | "readAt"> = { subject, environment: environment ? { id: environment.id, name: environment.name, tier: String(environment.tier) } : null, apps: appRows, customers, secrets, flags, runners, code, history };
   return { ...body, digest: reachDigest(body), readAt: now.toISOString() };
 }

@@ -200,7 +200,7 @@ export async function readDesiredState(server: HostingServerRow, now = new Date(
   const jobAppIds = [...new Set(targets.filter((t) => t.runJobs && t.appId).map((t) => t.appId as string))];
   const [jobApps, jobRequests] = await Promise.all([
     jobAppIds.length ? prisma.hostingApp.findMany({ where: { id: { in: jobAppIds }, organizationId: server.organizationId }, select: { id: true, jobs: true } }) : Promise.resolve([]),
-    prisma.hostingJobRun.findMany({ where: { serverId: server.id, organizationId: server.organizationId, status: "requested" }, select: { id: true, slot: true, name: true }, take: 50 }),
+    prisma.hostingJobRun.findMany({ where: { serverId: server.id, organizationId: server.organizationId, status: "requested" }, select: { id: true, slot: true, name: true, command: true, trigger: true }, take: 50 }),
   ]);
   const jobsByApp = new Map(jobApps.map((a) => [a.id, jobsOf(a.jobs)]));
   // Routing (redirects, headers, password protection) follows the app's current settings without a redeploy.
@@ -293,7 +293,7 @@ export async function readDesiredState(server: HostingServerRow, now = new Date(
   for (const s of state) {
     const t = targetBySlot.get(s.slot);
     const jobs = t?.runJobs && t.appId ? jobsByApp.get(t.appId) ?? [] : [];
-    const requested = jobRequests.filter((j) => j.slot === s.slot && jobs.some((d) => d.name === j.name)).map((j) => ({ runId: j.id, name: j.name }));
+    const requested = jobRequests.filter((j) => j.slot === s.slot && (j.trigger === "one_off" ? Boolean(j.command) : jobs.some((d) => d.name === j.name))).map((j) => (j.trigger === "one_off" ? { runId: j.id, name: j.name, command: j.command } : { runId: j.id, name: j.name }));
     if (requested.length) fast = true;
     // A gradual rollout: the new version serves a share of traffic beside current (`canaryPercent`, 1-99).
     // A release waiting to roll out gradually starts at its first step, beside current; without a current, all at once.

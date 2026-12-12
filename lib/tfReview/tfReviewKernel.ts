@@ -209,7 +209,7 @@ const IAM_PATTERNS: Array<{ re: RegExp; words: string }> = [
   { re: /\brole_definition_name\s*=\s*"Owner"/, words: "grants the Owner role" },
 ];
 const ENCRYPTION_OFF = /\b(storage_encrypted|encrypted|kms_encrypted|encryption_at_rest_enabled|at_rest_encryption_enabled|transit_encryption_enabled|https_only|enable_https_traffic_only|enforce_ssl)\s*=\s*false\b/;
-const DATA_TYPE = /(^|_)(db|rds|database|dynamodb|sql|spanner|bigquery|bigtable|redis|elasticache|memcache|docdb|neptune|redshift|opensearch|elasticsearch|efs|ebs|disk|volume|bucket|storage_account|storage_container|kms_key|key_vault|cosmosdb|firestore|filestore|snapshot|backup)(_|$)/;
+export const TF_DATA_TYPE = /(^|_)(db|rds|database|dynamodb|sql|spanner|bigquery|bigtable|redis|elasticache|memcache|docdb|neptune|redshift|opensearch|elasticsearch|efs|ebs|disk|volume|bucket|storage_account|storage_container|kms_key|key_vault|cosmosdb|firestore|filestore|snapshot|backup)(_|$)/;
 
 type ModuleSource = { kind: "local" } | { kind: "git"; where: string; ref: string | null } | { kind: "registry"; where: string } | { kind: "other"; where: string };
 function moduleSource(raw: string): ModuleSource {
@@ -382,7 +382,7 @@ export function reviewTerraform(input: { files: readonly TfInputFile[]; tags?: r
   for (const a of A.values()) {
     if (B.has(a.address)) continue;
     if (counted(a)) blocks.removed++;
-    if (a.type !== "resource" || !DATA_TYPE.test(a.labels[0] ?? "") || !complete) continue;
+    if (a.type !== "resource" || !TF_DATA_TYPE.test(a.labels[0] ?? "") || !complete) continue;
     const kept = after.some((x) => (x.type === "moved" || x.type === "removed") && new RegExp(`\\bfrom\\s*=\\s*${a.address.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(x.code));
     if (!kept) add("data-resource-removed", a.file, a.address, `${a.address} is taken out of the files with no moved or removed block, so Terraform would destroy it.`);
   }

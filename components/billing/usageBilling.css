@@ -76,7 +76,7 @@ html[data-theme="light"] .ub-dot[data-tone="red"] { background: #b91c1c; }
 .ub-total:has(+ .ub-card-paid) { border-radius: 0; }
 .ub-card-paid { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; width: 100%; padding: 12px 24px; border: 0; border-top: 1px solid var(--ub-faint); border-radius: 0 0 12px 12px; background: transparent; color: var(--ub-ink2); font: inherit; font-size: 13px; text-align: start; cursor: pointer; }
 .ub-card-paid:hover { background: var(--ub-hover); }
-.ub-card-paid:focus-visible { outline: 2px solid #5a9ff5; outline-offset: -2px; }
+.ub-card-paid:focus-visible { outline: 2px solid var(--ub-data); outline-offset: -2px; }
 .ub-receipt-group { margin: 8px 24px 0; padding-top: 12px; font-size: 11px; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; color: var(--ub-ink3); }
 .ub-receipt-group + .ub-lines > li:first-child { padding-top: 8px; }
 .ub-receipt-empty { padding: 8px 24px 12px; }

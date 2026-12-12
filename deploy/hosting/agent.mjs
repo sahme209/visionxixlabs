@@ -67,7 +67,7 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 
-const VERSION = "0.28.0";
+const VERSION = "0.29.0";
 const V19_URL = (process.env.V19_URL || "https://visionxixlabs.com").replace(/\/+$/, "");
 const DATA = process.env.V19_HOSTING_DATA || "/data";
 const NETWORK = "v19-hosting";
@@ -1623,7 +1623,8 @@ async function runJob(slot, current, job, runId) {
 }
 
 function scheduleJobs(s, now) {
-  if (!s.current || !Array.isArray(s.jobs)) return;
+  if (!s.current) return;
+  if (!Array.isArray(s.jobs)) s = { ...s, jobs: [] };
   const minute = Math.floor(now.getTime() / 60_000);
   for (const job of s.jobs) {
     if (!job || !JOB_NAME.test(job.name) || typeof job.command !== "string") continue;
@@ -1631,7 +1632,8 @@ function scheduleJobs(s, now) {
     if (cronDue(job.schedule, now) && lastJobMinutes()[key] !== minute) { markJobMinute(key, minute); runJob(s.slot, s.current, job).catch(() => undefined); }
   }
   for (const req of Array.isArray(s.jobRequests) ? s.jobRequests : []) {
-    const job = s.jobs.find((j) => j.name === req.name);
+    // A one-off command carries its own command; it runs once in the live version, like a job.
+    const job = typeof req.command === "string" && JOB_NAME.test(req.name) ? { name: req.name, command: req.command } : s.jobs.find((j) => j.name === req.name);
     if (!job || jobsStarted.has(req.runId)) continue;
     jobsStarted.add(req.runId);
     runJob(s.slot, s.current, job, req.runId).catch(() => undefined);

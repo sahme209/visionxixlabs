@@ -102,7 +102,7 @@ export function checkDue(check: { enabled: boolean; lastRunAt: Date | null; inte
 
 // ---------- one run ----------
 
-export const FAILURES = ["timeout", "connection_failed", "unexpected_status", "missing_text", "blocked_address", "invalid_url"] as const;
+export const FAILURES = ["timeout", "connection_failed", "unexpected_status", "missing_text", "blocked_address", "invalid_url", "too_slow", "forbidden_text", "json_mismatch", "certificate_expiring", "headers_unreadable"] as const;
 export type CheckFailure = (typeof FAILURES)[number];
 export const FAILURE_LABEL: Record<CheckFailure, string> = {
   timeout: "No answer in time",
@@ -111,10 +111,15 @@ export const FAILURE_LABEL: Record<CheckFailure, string> = {
   missing_text: "Expected text missing",
   blocked_address: "Address not allowed",
   invalid_url: "Address not valid",
+  too_slow: "Slower than the limit",
+  forbidden_text: "Text that must not appear",
+  json_mismatch: "JSON value not as expected",
+  certificate_expiring: "Certificate expiring soon",
+  headers_unreadable: "Saved headers can't be opened",
 };
 
 export type ProbeResult =
-  | { kind: "response"; status: number; latencyMs: number; body: string | null }
+  | { kind: "response"; status: number; latencyMs: number; body: string | null; certValidTo?: Date | null }
   | { kind: "error"; failure: "timeout" | "connection_failed" | "blocked_address" | "invalid_url"; latencyMs: number | null };
 
 export function judgeProbe(check: { expectStatusMin: number; expectStatusMax: number; mustContain: string | null }, r: ProbeResult): { ok: boolean; statusCode: number | null; latencyMs: number | null; failure: CheckFailure | null } {

@@ -23,27 +23,42 @@ export const guardedLookup: LookupFunction = (hostname, options, callback) => {
   });
 };
 
-export type Prober = (check: { url: string; method: string; timeoutMs: number; mustContain: string | null }) => Promise<ProbeResult>;
+export type Prober = (check: { url: string; method: string; timeoutMs: number; mustContain: string | null; headers?: ReadonlyArray<{ name: string; value: string }>; readBody?: boolean }) => Promise<ProbeResult>;
+
+/** When the server's certificate stops being valid, read from the TLS connection itself. Null when not readable. */
+function certValidTo(res: { socket?: unknown }): Date | null {
+  try {
+    const sock = res.socket as { getPeerCertificate?: () => { valid_to?: string } } | undefined;
+    const raw = sock?.getPeerCertificate?.()?.valid_to;
+    const at = raw ? new Date(raw) : null;
+    return at && !Number.isNaN(at.getTime()) ? at : null;
+  } catch { return null; }
+}
 
 export const probe: Prober = (check) => new Promise<ProbeResult>((resolve) => {
   if (!checkUrlOk(check.url)) return resolve({ kind: "error", failure: "invalid_url", latencyMs: null });
   const started = performance.now();
   let settled = false;
   const done = (r: ProbeResult) => { if (!settled) { settled = true; resolve(r); } };
-  const req = request(check.url, { method: check.method, lookup: guardedLookup, headers: { "User-Agent": WATCH_USER_AGENT, Accept: "*/*" }, timeout: check.timeoutMs }, (res) => {
+  // The person's headers first, V19's own User-Agent last unless they set one.
+  const headers: Record<string, string> = { Accept: "*/*" };
+  for (const h of check.headers ?? []) headers[h.name] = h.value;
+  if (!Object.keys(headers).some((k) => k.toLowerCase() === "user-agent")) headers["User-Agent"] = WATCH_USER_AGENT;
+  const req = request(check.url, { method: check.method, lookup: guardedLookup, headers, timeout: check.timeoutMs }, (res) => {
     const status = res.statusCode ?? 0;
-    if (!check.mustContain || check.method === "HEAD") {
+    const cert = certValidTo(res);
+    if (!(check.readBody ?? Boolean(check.mustContain)) || check.method === "HEAD") {
       res.resume();
-      done({ kind: "response", status, latencyMs: performance.now() - started, body: null });
+      done({ kind: "response", status, latencyMs: performance.now() - started, body: null, certValidTo: cert });
       req.destroy();
       return;
     }
     const chunks: Buffer[] = []; let size = 0;
     res.on("data", (c: Buffer) => {
       chunks.push(c); size += c.length;
-      if (size >= MAX_BODY) { done({ kind: "response", status, latencyMs: performance.now() - started, body: Buffer.concat(chunks).subarray(0, MAX_BODY).toString("utf8") }); req.destroy(); }
+      if (size >= MAX_BODY) { done({ kind: "response", status, latencyMs: performance.now() - started, body: Buffer.concat(chunks).subarray(0, MAX_BODY).toString("utf8"), certValidTo: cert }); req.destroy(); }
     });
-    res.on("end", () => done({ kind: "response", status, latencyMs: performance.now() - started, body: Buffer.concat(chunks).toString("utf8") }));
+    res.on("end", () => done({ kind: "response", status, latencyMs: performance.now() - started, body: Buffer.concat(chunks).toString("utf8"), certValidTo: cert }));
     res.on("error", () => done({ kind: "error", failure: "connection_failed", latencyMs: null }));
   });
   req.on("timeout", () => { done({ kind: "error", failure: "timeout", latencyMs: check.timeoutMs }); req.destroy(); });

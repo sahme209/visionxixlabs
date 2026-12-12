@@ -154,3 +154,13 @@ Change: `test.yml` is one job, `Typecheck + Vitest` (the required check name is 
 Cost: once it starts, a run takes about 20 minutes instead of about 12 (estimate from the old job times: install 1.5, type check 2, Vitest 7.5, build and journeys 10; not yet measured). On a quiet day that is slower feedback. If runners become plentiful again, splitting back is a small change.
 
 Not done: sending pull request overflow to the V19 runner (it had under two hours left this month inside the $20 cap, and `v19/tests` is not the required check).
+
+## One week after PR 742 (measured December 12, 2026)
+
+Main pushes, Test workflow, December 5 13:00 UTC to December 12 13:00 UTC (GitHub Actions API, same method as before: push to first job start = wait, first job start to last job end = run).
+
+- 1,044 main push runs; 739 (71%) were replaced by a newer push before they finished (December 2 to 5: 52 of 176, 30%). Six were still running at the cut-off.
+- 291 passed. Median wait for a runner 3.9 minutes (release day before: 48 minutes waiting). Median run 12.4 minutes. Median push to result 18.0 minutes; 90th percentile 38.2 minutes.
+- Busiest day (December 7, 104 passing runs): wait 3.2, run 11.6, push to result 15.1 minutes. December 8 and 9 were slower (about 28 minutes) because the single job now runs the build and journeys in order.
+
+What this supports: release days no longer wait most of an hour for a runner. What it does not support: main is not faster than the December 2 to 5 normal-day median of 9 minutes. No website claim about speed until a measured week beats that.

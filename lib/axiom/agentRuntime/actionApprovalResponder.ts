@@ -1,3 +1,4 @@
+import { commitFileCountOk } from "@/lib/connectors/github/fileDeletes";
 import {assertNoGovernanceEnrollmentForMutation,type GovernanceEnrollmentMetadataRepo} from '@/lib/governance/intelligence/enrollmentMetadata';
 import { deploymentEvidence } from "@/lib/releaseops/deploymentEvidence";
 /**
@@ -102,13 +103,14 @@ export async function executeApprovedAction(
     const message = typeof args.message === "string" ? args.message : "";
     const proposed = Array.isArray(args.files) ? args.files : [];
     const review = githubFilesReviewFromArgs(args);
-    if (!branch || !message || proposed.length < 2 || !review || review.files.length !== proposed.length) return { ok: false, error: "invalid_payload" };
+    if (!branch || !message || !commitFileCountOk(proposed) || !review || review.files.length !== proposed.length) return { ok: false, error: "invalid_payload" };
     const files = proposed.flatMap((value, index) => {
       if (typeof value !== "object" || value === null) return [];
       const file = value as Record<string, unknown>;
       const reviewed = review.files[index];
       if (!reviewed || typeof file.path !== "string" || file.path !== reviewed.path || typeof file.content !== "string") return [];
-      return [{ path: file.path, content: file.content, expectedSha: reviewed.baseSha }];
+      if (file.delete !== undefined && (file.delete !== true || file.content !== "" || reviewed.baseSha === null)) return [];
+      return [{ path: file.path, content: file.content, expectedSha: reviewed.baseSha, ...(file.delete === true ? { delete: true } : {}) }];
     });
     if (files.length !== proposed.length) return { ok: false, error: "invalid_payload" };
     if (files.some((file) => isSensitiveRepositoryEvidencePath(file.path))) return { ok: false, error: "sensitive_repository_file" };

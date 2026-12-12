@@ -10,7 +10,8 @@
  * requests, each with its one button), the connectors in use with when V19 last confirmed them, then
  * everything else to add. Rule changes show at once and roll back if the server refuses. Each connected
  * server's details list its tools with a three-way switch (On follows the connector's rule, Ask makes
- * every call wait for a person, Off stops the Agent calling it).
+ * every call wait for a person, Off stops the Agent calling it) and the Agent's last week of calls
+ * through it: which tool, when, whether a person approved it first, and why a call failed.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -18,15 +19,17 @@ import {
   type ConnectorModeId, type ConnectorStateId, type ConnectorStatusId, type ToolRuleId, type ToolView,
 } from "@/lib/integrations/connectorMarketplace/connectorLabels";
 import { checkedAgo, connectorAttention, type AttentionItem } from "@/lib/integrations/connectorMarketplace/connectorAttention";
+import { activityLine, agoShort, type ConnectorActivity } from "@/lib/integrations/connectorMarketplace/connectorActivity";
 
 type Connection = { kind: "remote"; url: string } | { kind: "native"; destination: string } | { kind: "local"; package: string; packageType: string; repositoryUrl?: string | null } | { kind: "via"; via: string };
 type LastCheck = { at: string | null; outcome: string | null; detail: string | null } | null;
 type Connector = {
   id: string; name: string; publisher: string; category: string; status: ConnectorStatusId; auth: string; summary: string; connection: Connection;
   state: ConnectorStateId; mode: ConnectorModeId; serverId: string | null; toolCount: number; readOnlyToolCount: number;
-  lastCheck?: LastCheck; tools?: ToolView[]; request: { at: string; note: string | null; byYou: boolean } | null;
+  lastCheck?: LastCheck; tools?: ToolView[]; activity?: ConnectorActivity | null; request: { at: string; note: string | null; byYou: boolean } | null;
+  declined?: { at: string; note: string | null; byYou: boolean } | null;
 };
-type Custom = { id: string; key: string; title: string; host: string; state: ConnectorStateId; mode: ConnectorModeId; toolCount: number; readOnlyToolCount: number; lastCheck?: LastCheck; tools?: ToolView[] };
+type Custom = { id: string; key: string; title: string; host: string; state: ConnectorStateId; mode: ConnectorModeId; toolCount: number; readOnlyToolCount: number; lastCheck?: LastCheck; tools?: ToolView[]; activity?: ConnectorActivity | null };
 type Board = { connectors: Connector[]; custom: Custom[]; canManage: boolean };
 type Reply = { ok: true; data: Record<string, unknown> } | { ok: false; error: string; message?: string };
 
@@ -66,6 +69,8 @@ export function AgentConnectorsPanel() {
   const [note, setNote] = useState("");
   const [custom, setCustom] = useState({ url: "", title: "", token: "" });
   const [addOpen, setAddOpen] = useState(false);
+  const [declining, setDeclining] = useState<string | null>(null);
+  const [declineNote, setDeclineNote] = useState("");
   const poll = useRef<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 60_000); return () => window.clearInterval(t); }, []);
@@ -116,6 +121,19 @@ export function AgentConnectorsPanel() {
               onClick={() => { if (t.rule !== o.id) setToolRule(serverId, t.name, o.id, name); }}
               className={`px-2 py-0.5 text-[11px] ${t.rule === o.id ? "bg-white/15 text-zinc-50" : "text-zinc-400 hover:text-zinc-200"}`}>{o.label}</button>)}</span>
           : <span className="text-[11px] text-zinc-400" title={TOOL_RULE_OPTIONS.find((o) => o.id === t.rule)?.help}>{TOOL_RULE_OPTIONS.find((o) => o.id === t.rule)?.label}</span>}
+      </li>)}</ul>
+    </div>;
+  }
+
+  function activityList(name: string, a: ConnectorActivity | null | undefined) {
+    if (!a || a.recent.length === 0) return <p className="text-xs text-zinc-500">The Agent hasn&apos;t called {name} in the last 7 days.</p>;
+    return <div>
+      <p className="text-xs text-zinc-400">Agent activity · <span className="text-zinc-500">{activityLine(a)}{a.approved ? ` · ${a.approved} approved by a person` : ""}</span></p>
+      <ul aria-label={`${name} recent calls`} className="mt-2 grid gap-1">{a.recent.map((e, i) => <li key={`${e.at}-${i}`} className="flex flex-wrap items-center gap-2 text-xs">
+        <span aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-full ${e.ok ? "bg-emerald-400" : "bg-red-400"}`} />
+        <code className="text-[12px] text-zinc-200">{e.tool}</code>
+        <span className="text-zinc-500">{e.ok ? "worked" : e.reason ?? "failed"}{e.approvedByPerson ? " · approved by a person" : ""}</span>
+        <span className="ml-auto text-zinc-500">{agoShort(e.at, now)}</span>
       </li>)}</ul>
     </div>;
   }
@@ -174,6 +192,7 @@ export function AgentConnectorsPanel() {
       {conn.kind === "via" && <p className="text-xs text-zinc-400">{c.name} has no official server of its own yet. {via?.state === "connected" ? `Turn on the ${c.name} actions in ${via.name} and the Agent can use them.` : `Connect ${via?.name ?? conn.via} first, then turn on the ${c.name} actions there.`}</p>}
       {conn.kind === "local" && <p className="text-xs text-zinc-400">Runs on a person's own computer ({conn.packageType}: <code>{conn.package}</code>), so the cloud Agent can't use it yet.</p>}
       {conn.kind === "native" && <p className="text-xs text-zinc-400">Built into V19. Set it up under <a className="underline underline-offset-2" href={conn.destination === "apps" ? "/control/plugins" : "/control/integrations"}>{conn.destination === "apps" ? "Apps & Skills" : "Integrations"}</a>.</p>}
+      {conn.kind === "remote" && c.state === "connected" && activityList(c.name, c.activity)}
       {conn.kind === "remote" && c.state === "connected" && c.serverId && toolList(c.serverId, c.name, c.tools)}
       {conn.kind === "remote" && canManage && c.state !== "blocked" && <div className="flex flex-wrap items-end gap-2">
         <button type="button" className="cockpit-btn cockpit-btn-primary" disabled={busy !== null} onClick={() => void connect(c)}>{busy === c.id ? "Connecting…" : c.state === "connected" ? "Check again" : c.state === "not_connected" ? `Connect ${c.name}` : "Connect again"}</button>
@@ -184,6 +203,8 @@ export function AgentConnectorsPanel() {
         </form>
       </div>}
       {conn.kind === "remote" && canManage && <p className="text-xs text-zinc-500">Tokens are stored encrypted for this workspace and sent only to that server. Nobody can read them back.</p>}
+      {conn.kind === "remote" && !canManage && !c.request && c.declined?.byYou && c.state === "not_connected" && <p className="text-xs text-zinc-400">An admin declined your request on {c.declined.at.slice(0, 10)}{c.declined.note ? `: “${c.declined.note}”` : "."} You can ask again below.</p>}
+      {conn.kind === "remote" && canManage && c.request && c.state === "not_connected" && (declining === c.id ? declineForm(c.id, c.name) : <p className="text-xs text-zinc-400">{c.request.byYou ? "You" : "A teammate"} asked for it on {c.request.at.slice(0, 10)}{c.request.note ? `: “${c.request.note}”` : "."} <button type="button" className="underline underline-offset-2" onClick={() => { setDeclining(c.id); setDeclineNote(""); }}>Decline request</button></p>)}
       {conn.kind === "remote" && !canManage && c.state !== "connected" && c.state !== "blocked" && (c.request
         ? <p className="text-xs text-zinc-400">Requested {c.request.byYou ? "by you" : "by a teammate"} on {c.request.at.slice(0, 10)}. An owner or admin connects it.</p>
         : <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); void act(`req:${c.id}`, { action: "request", connectorId: c.id, ...(note.trim() ? { note: note.trim() } : {}) }, "Sent. Your admins see the request here and in the desktop app."); }}>
@@ -193,11 +214,25 @@ export function AgentConnectorsPanel() {
     </div>;
   }
 
+  function decline(id: string, name: string) {
+    void act(`decline:${id}`, { action: "decline", connectorId: id, ...(declineNote.trim() ? { note: declineNote.trim() } : {}) }, `Request for ${name} declined. The person who asked gets an email.`).then(() => { setDeclining(null); setDeclineNote(""); });
+  }
+
+  function declineForm(id: string, name: string) {
+    return <form className="flex w-full flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); decline(id, name); }}>
+      <label className="min-w-[14rem] flex-1 text-xs text-zinc-400">Note for the person who asked (optional)<input autoFocus value={declineNote} maxLength={280} onChange={(e) => setDeclineNote(e.target.value)} placeholder="e.g. we use Jira for this" className={field} /></label>
+      <button type="submit" className="cockpit-btn cockpit-btn-sm" disabled={busy !== null}>{busy === `decline:${id}` ? "Declining…" : "Decline request"}</button>
+      <button type="button" className="cockpit-btn cockpit-btn-sm" onClick={() => { setDeclining(null); setDeclineNote(""); }}>Cancel</button>
+    </form>;
+  }
+
   function attentionButton(item: AttentionItem) {
     if (!item.action) return null;
+    if (item.secondary && declining === item.id) return null;
+    const second = item.secondary ? <button type="button" className="cockpit-btn cockpit-btn-sm" disabled={busy !== null} onClick={() => { setDeclining(item.id); setDeclineNote(""); }}>{item.secondary.label}</button> : null;
     const c = item.custom ? null : board?.connectors.find((x) => x.id === item.id);
     if (item.action.kind === "open" || !c) return <button type="button" className="cockpit-btn cockpit-btn-sm" onClick={() => show(item.custom ? `custom-${item.id}` : item.id)}>{item.action.label}</button>;
-    return <button type="button" className="cockpit-btn cockpit-btn-primary cockpit-btn-sm" disabled={busy !== null} onClick={() => { show(c.id); void connect(c); }}>{busy === c.id ? "Connecting…" : item.action.label}</button>;
+    return <span className="flex items-center gap-2">{second}<button type="button" className="cockpit-btn cockpit-btn-primary cockpit-btn-sm" disabled={busy !== null} onClick={() => { show(c.id); void connect(c); }}>{busy === c.id ? "Connecting…" : item.action.label}</button></span>;
   }
 
   function card(c: Connector) {
@@ -215,7 +250,7 @@ export function AgentConnectorsPanel() {
           </div>
         </div>
         {c.state === "connected"
-          ? <p className="text-xs text-zinc-400">{c.toolCount} tools · {c.readOnlyToolCount} read-only{ruleNote(c.tools)}{fresh ? ` · ${fresh}` : ""}</p>
+          ? <p className="text-xs text-zinc-400">{activityLine(c.activity) ?? `${c.toolCount} tools · ${c.readOnlyToolCount} read-only`}{ruleNote(c.tools)}{fresh ? ` · ${fresh}` : ""}</p>
           : <p className="line-clamp-2 text-xs leading-5 text-zinc-400">{c.summary}</p>}
         <div className="mt-auto flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-2 text-xs text-zinc-300"><span aria-hidden className={`h-2 w-2 rounded-full ${DOT[st.tone] ?? DOT.other}`} />{st.label}{c.request && c.state !== "connected" ? " · Requested" : ""}</span>
@@ -246,6 +281,7 @@ export function AgentConnectorsPanel() {
         <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${TONE_DOT[item.tone]}`} />
         <div className="min-w-0 flex-1"><p className="text-[13px] text-zinc-100">{item.title}</p><p className="text-xs leading-5 text-zinc-400">{item.reason}</p></div>
         {attentionButton(item)}
+        {item.secondary && declining === item.id && declineForm(item.id, board?.connectors.find((x) => x.id === item.id)?.name ?? item.id)}
       </li>)}</ul>
     </section>}
     {board && attention.length === 0 && connected > 0 && <p className="mt-4 flex items-center gap-2 text-[13px] text-zinc-400"><span aria-hidden className="h-2 w-2 rounded-full bg-emerald-400" />Nothing needs you. Every connection passed its last check.</p>}
@@ -285,9 +321,9 @@ export function AgentConnectorsPanel() {
         <p className="text-xs text-zinc-400">{s.toolCount} tools · {s.readOnlyToolCount} read-only{ruleNote(s.tools)}{fresh ? ` · ${fresh}` : ""}</p>
         <div className="mt-auto flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-2 text-xs text-zinc-300"><span aria-hidden className={`h-2 w-2 rounded-full ${DOT[s.state] ?? DOT.other}`} />{CONNECTOR_STATE_LABEL[s.state]}</span>
-          <span className="ml-auto flex items-center gap-2">{modeSelect(s.key, s.mode, s.title)}{(s.tools?.length ?? 0) > 0 && <button type="button" className="cockpit-btn cockpit-btn-sm" aria-expanded={isOpen} aria-label={`${isOpen ? "Hide" : "Show"} ${s.title} tools`} onClick={() => toggle(`custom-${s.id}`)}>{isOpen ? "Hide" : "Tools"}</button>}{canManage && <button type="button" className="cockpit-btn cockpit-btn-sm" disabled={busy !== null} onClick={() => void act(`dis:${s.id}`, { action: "disconnect", serverId: s.id }, `${s.title} removed.`)}>Remove</button>}</span>
+          <span className="ml-auto flex items-center gap-2">{modeSelect(s.key, s.mode, s.title)}{((s.tools?.length ?? 0) > 0 || s.activity) && <button type="button" className="cockpit-btn cockpit-btn-sm" aria-expanded={isOpen} aria-label={`${isOpen ? "Hide" : "Show"} ${s.title} details`} onClick={() => toggle(`custom-${s.id}`)}>{isOpen ? "Hide" : "Details"}</button>}{canManage && <button type="button" className="cockpit-btn cockpit-btn-sm" disabled={busy !== null} onClick={() => void act(`dis:${s.id}`, { action: "disconnect", serverId: s.id }, `${s.title} removed.`)}>Remove</button>}</span>
         </div>
-      </li>, isOpen ? <li key={`${s.id}-tools`} className="col-span-full rounded-lg border border-white/8 bg-white/[0.02] p-4 text-[13px]">{toolList(s.id, s.title, s.tools)}</li> : null]; })}</ul>
+      </li>, isOpen ? <li key={`${s.id}-tools`} className="col-span-full grid gap-3 rounded-lg border border-white/8 bg-white/[0.02] p-4 text-[13px]">{activityList(s.title, s.activity)}{toolList(s.id, s.title, s.tools)}</li> : null]; })}</ul>
     </section>}
 
     {board && others.length > 0 && <section aria-labelledby="connectors-more" className="mt-6">

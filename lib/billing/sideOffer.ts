@@ -36,7 +36,7 @@ export interface SideOfferFacts {
    * no runner in the last 7 days, while no server has test jobs on. `servers` counts active servers (any of
    * them can take test jobs); `managedOffered` is whether V19-run servers can be bought right now.
    */
-  tests?: { waitingRepos: readonly string[]; ciServers: number; servers: number; managedOffered: boolean } | null;
+  tests?: { waitingRepos: readonly string[]; ciServers: number; servers: number; managedOffered: boolean; hosted?: { offered: boolean; on: boolean; rate: string } } | null;
 }
 
 /** "New" lasts this long after a feature ships; after it, the feature is just part of V19. */
@@ -117,6 +117,15 @@ function testsWaitingOffer(f: SideOfferFacts): SideOffer | null {
   const names = repos.length > 2 ? `${repos.slice(0, 2).join(", ")} and ${repos.length - 2} more` : repos.join(" and ");
   const body = `Tests on ${names} have no V19 runner, so they wait and are dropped after 6 hours.`;
   const id = `tests_waiting:${repos.join(",")}`;
+  // V19's own test machines are the closest fit: priced per minute on the button, the free way beside it.
+  if (t.hosted?.on) {
+    return { id, kind: "tests_waiting", title: "Tests on V19 Runner", badge: null, body: `${body} Each one shows its price on Runners before it starts.`,
+      action: { label: "See the waiting runs", href: "/control/runners#hosted-runners" }, free: { label: t.servers > 0 ? "Or turn on test jobs on your server, free" : "Or add your own server, free", href: t.servers > 0 ? "/control/runners" : "/control/hosting" } };
+  }
+  if (t.hosted?.offered && t.servers === 0) {
+    return { id, kind: "tests_waiting", title: "Tests on V19 Runner", badge: null, body: `${body} V19 can run them on its machines, billed by the second.`,
+      action: { label: `Run them on V19's machines, ${t.hosted.rate}`, href: "/control/runners#hosted-runners" }, free: { label: "Or add your own server, free", href: "/control/hosting" } };
+  }
   if (t.servers > 0) {
     return { id, kind: "tests_waiting", title: "Tests on V19 Runner", badge: null, body: `${body} Turn on test jobs on one of your servers; it's free.`,
       action: { label: "Turn on test jobs", href: "/control/runners" }, free: null };
