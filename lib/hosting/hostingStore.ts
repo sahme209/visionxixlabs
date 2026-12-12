@@ -10,7 +10,7 @@ import { prisma } from "@/lib/db";
 import { AUTO_DOCKERFILE, autoBuildContext } from "@/lib/hosting/zeroConfig";
 import { agentRouting, automationAccessOf, routingOf } from "@/lib/hosting/hostingRouting";
 import { memberAccessKey, memberAccessSecret, memberSignInOf } from "@/lib/hosting/hostingMemberAccess";
-import { alertOnEvent, alertOnFailedDeploy, alertOnLiveDeploy, alertOnTraffic } from "@/lib/hosting/hostingAlertsStore";
+import { alertOnEvent, alertOnFailedDeploy, alertOnJobRun, alertOnLiveDeploy, alertOnTraffic } from "@/lib/hosting/hostingAlertsStore";
 import { checkReleaseRegressions } from "@/lib/hosting/hostingReleaseHealthStore";
 import { checkUsageLimits } from "@/lib/hosting/hostingUsageLimitsStore";
 import { reportRolloutToGitHub } from "@/lib/hosting/hostingGitHubStore";
@@ -38,6 +38,7 @@ import { fingerprint as errorFingerprint, groupErrorLines } from "@/lib/hosting/
 import { pruneErrorGroups, recordErrorGroups } from "@/lib/hosting/hostingErrorGroupStore";
 import { jobsOf, limitsLabel, mergeConfig, REQUEST_LOG_RETENTION_MS, RUNTIME_LOG_RETENTION_MS, TRAFFIC_RETENTION_MS, variablesOf, type JobResult, type RuntimeEvent, type SlotTraffic } from "@/lib/hosting/hostingOps";
 import { dayStart, USAGE_RETENTION_DAYS } from "@/lib/hosting/hostingUsage";
+import { cancelEffect, cancelledAmong, cancelReason, cancelRefusal, type CancelRefusal } from "@/lib/hosting/hostingCancel";
 
 export type HostingServerRow = NonNullable<Awaited<ReturnType<typeof prisma.hostingServer.findUnique>>>;
 
@@ -85,7 +86,7 @@ async function finishExecution(organizationId: string, executionId: string | nul
   await appendAuditEvent(prisma as unknown as AuditEventRepo, {
     organizationId, kind: "release.deploy_completed", subjectKind: "deployment_execution", subjectId: executionId,
     outcome: outcome.conclusion === "success" ? "ok" : "error",
-    summary: status === "healthy" ? "The hosting server started the new version and its health check passed." : status === "superseded" ? "A newer deploy of the same app replaced this one before it started." : `The hosting server could not start the new version${reason ? `: ${reason}` : ""}. The previous version keeps serving.`,
+    summary: status === "healthy" ? "The hosting server started the new version and its health check passed." : status === "superseded" ? "A newer deploy of the same app replaced this one before it started." : status === "cancelled" ? `This deploy was cancelled before it went live${reason ? ` (${reason})` : ""}. The previous version keeps serving.` : `The hosting server could not start the new version${reason ? `: ${reason}` : ""}. The previous version keeps serving.`,
     actorUserId: null,
     detailJson: { repositoryFullName: execution.repositoryFullName, environmentId: execution.environmentId, hosted: true, ...(builtImageId ? { builtImageId } : {}) },
   }).catch(() => undefined);
@@ -395,19 +396,23 @@ async function storeJobResults(server: HostingServerRow, results: JobResult[], n
     const owner = owners.get(r.slot);
     if (!owner?.appId) continue;
     const data = { status: r.status, exitCode: r.exitCode, ...(r.logTail !== null ? { logTail: redactLogTail(r.logTail) } : {}), startedAt: r.startedAt ?? now, ...(r.status !== "running" ? { finishedAt: r.finishedAt ?? now } : {}) };
+    // Alert only on the report that moves a run to its end, so each run is told once.
+    let finished = false;
     if (r.runId) {
-      await prisma.hostingJobRun.updateMany({ where: { id: r.runId, serverId: server.id, organizationId: server.organizationId, status: { in: ["requested", "running"] } }, data });
-      continue;
+      const moved = await prisma.hostingJobRun.updateMany({ where: { id: r.runId, serverId: server.id, organizationId: server.organizationId, status: { in: ["requested", "running"] } }, data });
+      finished = moved.count === 1;
+    } else {
+      // A scheduled run: the agent reports it once when it starts (no id yet) and once when it ends, by name and start time.
+      const existing = r.startedAt ? await prisma.hostingJobRun.findFirst({ where: { serverId: server.id, slot: r.slot, name: r.name, trigger: "schedule", startedAt: r.startedAt }, select: { id: true } }) : null;
+      if (existing) finished = (await prisma.hostingJobRun.updateMany({ where: { id: existing.id, status: "running" }, data })).count === 1;
+      else { await prisma.hostingJobRun.create({ data: { organizationId: server.organizationId, serverId: server.id, appId: owner.appId, slot: r.slot, name: r.name, trigger: "schedule", ...data } }); finished = true; }
     }
-    // A scheduled run: the agent reports it once when it starts (no id yet) and once when it ends, by name and start time.
-    const existing = r.startedAt ? await prisma.hostingJobRun.findFirst({ where: { serverId: server.id, slot: r.slot, name: r.name, trigger: "schedule", startedAt: r.startedAt }, select: { id: true } }) : null;
-    if (existing) await prisma.hostingJobRun.updateMany({ where: { id: existing.id, status: "running" }, data });
-    else await prisma.hostingJobRun.create({ data: { organizationId: server.organizationId, serverId: server.id, appId: owner.appId, slot: r.slot, name: r.name, trigger: "schedule", ...data } });
+    if (finished && (r.status === "failed" || r.status === "succeeded")) await alertOnJobRun(server.organizationId, server.id, r.slot, { name: r.name, status: r.status, exitCode: r.exitCode, trigger: r.runId ? "manual" : "schedule" }, now);
   }
 }
 
 /** Record what the agent did. Reports and logs for rollouts of other servers are ignored. */
-export async function applyAgentReport(server: HostingServerRow, facts: ServerFacts | null, reports: RolloutReport[], extra: { logs?: LogBatch[]; metrics?: MetricsSample | null; routes?: RouteStatus[] | null; traffic?: SlotTraffic[]; events?: RuntimeEvent[]; jobs?: JobResult[]; analytics?: AnalyticsSample[]; databases?: DatabaseReport[] } = {}): Promise<{ applied: number }> {
+export async function applyAgentReport(server: HostingServerRow, facts: ServerFacts | null, reports: RolloutReport[], extra: { logs?: LogBatch[]; metrics?: MetricsSample | null; routes?: RouteStatus[] | null; traffic?: SlotTraffic[]; events?: RuntimeEvent[]; jobs?: JobResult[]; analytics?: AnalyticsSample[]; databases?: DatabaseReport[]; check?: string[] } = {}): Promise<{ applied: number; cancelled: string[] }> {
   const now = new Date();
   await prisma.hostingServer.update({ where: { id: server.id }, data: { lastSeenAt: now, ...(facts ? { facts: facts as object } : {}), ...(extra.routes ? { routeStatus: extra.routes as object[] } : {}) } }).catch(() => undefined);
   await storeLogs(server, extra.logs ?? []).catch(() => undefined);
@@ -452,7 +457,44 @@ export async function applyAgentReport(server: HostingServerRow, facts: ServerFa
     if (row.kind === "upload" && (terminal || report.builtImageId)) await dropUploadArchive(server.organizationId, row.id);
   }
   await Promise.allSettled([...github, drained]);
-  return { applied };
+  // Rollouts a member cancelled: the agent stops them at its next step (agent 0.21.0 asks with `check` and with each report).
+  const asked = [...new Set([...(extra.check ?? []), ...reports.map((r) => r.rolloutId)])].slice(0, 40);
+  const askedRows = asked.length ? await prisma.hostingRollout.findMany({ where: { id: { in: asked }, serverId: server.id, organizationId: server.organizationId }, select: { id: true, status: true } }).catch(() => []) : [];
+  return { applied, cancelled: cancelledAmong(asked, askedRows) };
+}
+
+export type CancelRolloutError = CancelRefusal | "rollout_not_found" | "rollout_changed";
+
+/**
+ * A member cancels a deploy that is still in progress (queued, building, downloading or starting). The rollout
+ * becomes cancelled at once (terminal, so it is never sent again and a late report can't move it), its deployment
+ * record completes as cancelled, a line goes into its deploy log, and it is audited as hosting.deploy_cancelled.
+ */
+export async function cancelRollout(ctx: { organizationId: string; userId: string }, appId: string, rolloutId: unknown, note?: unknown, now = new Date()): Promise<{ ok: true; status: "cancelled"; effect: string } | { ok: false; error: CancelRolloutError }> {
+  const ID = /^[A-Za-z0-9_-]{1,64}$/;
+  if (!ID.test(appId) || typeof rolloutId !== "string" || !ID.test(rolloutId)) return { ok: false, error: "rollout_not_found" };
+  const row = await prisma.hostingRollout.findFirst({ where: { id: rolloutId, appId, organizationId: ctx.organizationId }, select: { id: true, status: true, kind: true, slot: true, commitSha: true, executionId: true, environmentId: true, serverId: true, builtImageId: true } });
+  if (!row) return { ok: false, error: "rollout_not_found" };
+  const refusal = cancelRefusal(row);
+  if (refusal) return { ok: false, error: refusal };
+  const user = await prisma.user.findFirst({ where: { id: ctx.userId }, select: { name: true } }).catch(() => null);
+  const reason = cancelReason(user?.name ?? null, typeof note === "string" ? note : null);
+  const moved = await prisma.hostingRollout.updateMany({ where: { id: row.id, organizationId: ctx.organizationId, status: row.status }, data: { status: "cancelled", reason, finishedAt: now } });
+  if (moved.count !== 1) return { ok: false, error: "rollout_changed" };
+  const effect = cancelEffect(row.status);
+  await prisma.hostingLogChunk.create({ data: { organizationId: ctx.organizationId, rolloutId: row.id, stream: "deploy", text: `${reason} ${effect}` } }).catch(() => undefined);
+  await finishExecution(ctx.organizationId, row.executionId, "cancelled", reason, row.builtImageId).catch(() => undefined);
+  const [app, env] = await Promise.all([
+    prisma.hostingApp.findFirst({ where: { id: appId, organizationId: ctx.organizationId }, select: { name: true } }).catch(() => null),
+    row.environmentId ? prisma.environment.findFirst({ where: { id: row.environmentId, organizationId: ctx.organizationId }, select: { name: true } }).catch(() => null) : Promise.resolve(null),
+  ]);
+  const what = row.kind === "upload" ? "a folder upload" : `commit ${row.commitSha.slice(0, 7)}`;
+  await appendAuditEvent(prisma as unknown as AuditEventRepo, {
+    organizationId: ctx.organizationId, kind: "hosting.deploy_cancelled", subjectKind: "hosting_app", subjectId: appId, actorUserId: ctx.userId, outcome: "ok",
+    summary: `${app?.name ?? "An app"}${env ? ` in ${env.name}` : ""}: cancelled the deploy of ${what} while it was ${row.status === "pending" ? "queued" : row.status}. ${effect}`,
+    detailJson: { rolloutId: row.id, slot: row.slot, kind: row.kind, commitSha: row.commitSha, step: row.status, ...(row.executionId ? { executionId: row.executionId } : {}) },
+  }).catch(() => undefined);
+  return { ok: true, status: "cancelled", effect };
 }
 
 export interface HostedTargetLike { id: string; serverId: string; environmentId: string; repositoryFullName: string; slot: string; port: number; healthPath: string; domains: string[]; appId?: string | null; buildMode?: string; dockerfilePath?: string | null; canarySteps?: number[]; canaryStepMinutes?: number | null; canaryAutoRollback?: boolean }

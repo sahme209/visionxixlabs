@@ -2130,6 +2130,76 @@ export function WorkflowTargetsEditor({ environmentId, repositories, onChanged, 
   );
 }
 
+/** Repositories this environment deploys with their own `.v19/deploy.json`, run by a V19 Runner server of the workspace. */
+export function RunnerTargetsEditor({ environmentId, repositories }: { environmentId: string; repositories: string[] }) {
+  const [state, setState] = useState<{ targets: Array<{ id: string; repositoryFullName: string; serverId: string }>; servers: Array<{ id: string; name: string; ready: boolean }> } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [repositoryFullName, setRepositoryFullName] = useState("");
+  const [serverId, setServerId] = useState("");
+  const [saved, setSaved] = useState<string | null>(null);
+  const load = useCallback(() => {
+    let live = true;
+    Promise.resolve().then(() => desktopClient.listRunnerTargets(environmentId)).then((r) => { if (live) { if (r.ok) setState(r.data); else setError(humanError(r.error, "Runner targets couldn't be loaded.")); } }, () => { if (live) setError("Runner targets couldn't be loaded."); });
+    return () => { live = false; };
+  }, [environmentId]);
+  useEffect(() => load(), [load]);
+  async function save() {
+    setBusy(true); setError(null); setSaved(null);
+    try {
+      const r = await desktopClient.saveRunnerTarget({ environmentId, repositoryFullName, serverId });
+      if (!r.ok) { setError(humanError(r.error, "The runner target couldn't be saved.")); return; }
+      const server = state?.servers.find((s) => s.id === serverId);
+      setSaved(`Saved. The next deploy of ${repositoryFullName.trim()} here runs on ${server?.name ?? "that server"}${server && !server.ready ? ", once jobs are switched on for it under Runners in the cockpit" : ""}.`);
+      setRepositoryFullName(""); setServerId(""); load();
+    } finally { setBusy(false); }
+  }
+  async function remove(repo: string) {
+    setBusy(true); setError(null); setSaved(null);
+    try {
+      const r = await desktopClient.removeRunnerTarget(environmentId, repo);
+      if (!r.ok) { setError(humanError(r.error, "The runner target couldn't be removed.")); return; }
+      setSaved(`Removed. ${repo} no longer deploys here on a V19 Runner.`);
+      load();
+    } finally { setBusy(false); }
+  }
+  const serverName = (id: string) => state?.servers.find((s) => s.id === id)?.name ?? "a removed server";
+  const input = "w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-zinc-200 outline-hidden focus:border-white/25";
+  return (
+    <section aria-labelledby={`runner-targets-${environmentId}`} className="mt-2 space-y-2 border-t border-white/4 pt-3">
+      <h4 id={`runner-targets-${environmentId}`} className="text-[12px] font-medium text-zinc-200">V19 Runner targets (no GitHub Actions)</h4>
+      <p className="text-[12px] text-zinc-500">V19 runs the deploy itself on one of your servers. After every gate passes, the runner takes the repository&apos;s <span className="font-mono">.v19/deploy.json</span> at the exact approved commit and runs its steps with this environment&apos;s variables and V19 Secrets. Live logs and the outcome are recorded on the deployment.</p>
+      {state && state.targets.length > 0 && (
+        <ul className="divide-y divide-white/5 rounded-lg border border-white/8">
+          {state.targets.map((t) => (
+            <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-[12px] text-zinc-300">
+              <span className="min-w-0 break-all"><span className="text-zinc-100">{t.repositoryFullName}</span> → {serverName(t.serverId)}{state.servers.find((s) => s.id === t.serverId)?.ready === false ? " (jobs switched off: deploys here won't run until they're on, cockpit → Runners)" : ""}</span>
+              <button type="button" disabled={busy} onClick={() => void remove(t.repositoryFullName)} className="btn-secondary btn-sm">Remove</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {state && state.servers.length === 0 ? <p className="text-[12px] text-zinc-500">Add a server under Hosting in the cockpit and switch it on for jobs under Runners first.</p> : (
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <label className="block"><span className="mb-1 block text-[12px] text-zinc-500">Repository</span>
+            <input list={`runner-target-repos-${environmentId}`} value={repositoryFullName} onChange={(e) => setRepositoryFullName(e.target.value)} placeholder="owner/repo" className={input} />
+            <datalist id={`runner-target-repos-${environmentId}`}>{repositories.map((r) => <option key={r} value={r} />)}</datalist>
+          </label>
+          <label className="block"><span className="mb-1 block text-[12px] text-zinc-500">Server</span>
+            <select value={serverId} onChange={(e) => setServerId(e.target.value)} className={input}>
+              <option value="">Choose a server</option>
+              {(state?.servers ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}{s.ready ? "" : " (jobs switched off)"}</option>)}
+            </select>
+          </label>
+        </div>
+      )}
+      <button type="button" disabled={busy || !repositoryFullName.trim() || !serverId} onClick={() => void save()} className="btn-primary">{busy ? "Saving…" : "Save runner target"}</button>
+      {saved && <p role="status" className="text-[12px] text-zinc-300">{saved}</p>}
+      {error && <SettingsNotice text={error} />}
+    </section>
+  );
+}
+
 /** Where this environment deploys to (configuration only). Deployments themselves start from the Deployments tab. */
 function DeploymentTargetPanel({ environment, environments, onOpenDeployments }: { environment: EnvironmentListItem; environments: EnvironmentListItem[]; onOpenDeployments?: () => void }) {
   const environmentId = environment.id;
@@ -2217,6 +2287,7 @@ function DeploymentTargetPanel({ environment, environments, onOpenDeployments }:
       <HostingTargetsPanel environmentId={environmentId} />
       <ServiceTargetsEditor environmentId={environmentId} repositories={deployRepositories.map((r) => r.displayName)} onChanged={() => undefined} />
       <WorkflowTargetsEditor environmentId={environmentId} repositories={deployRepositories.map((r) => r.displayName)} otherEnvironments={environments.filter((e) => e.id !== environmentId && !e.archivedTenant).map((e) => ({ id: e.id, name: e.name }))} onChanged={() => undefined} onRepositoryRegistered={(repository) => { setDeployRepositories((current) => current.some((r) => r.id === repository.id) ? current : [...current, repository]); }} />
+      <RunnerTargetsEditor environmentId={environmentId} repositories={deployRepositories.map((r) => r.displayName)} />
       <StartDeploymentsHint onOpenDeployments={onOpenDeployments} />
     </div>
   );

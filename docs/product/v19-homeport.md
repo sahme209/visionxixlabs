@@ -1051,3 +1051,32 @@ Like Vercel Web Analytics custom events: an app's own pages count what visitors 
 - **Intake** (`lib/hosting/hostingEventsStore.ts`). Same host check as Speed Insights (`appHosts`, now exported from `hostingVitalsStore.ts`): only the app's own default address and custom domains, never previews. 600 events a minute per app per instance; `HostingEventSample` pruned after 30 days. `V19_HOSTING_EVENTS=off` stops the intake.
 - **Cockpit.** Analytics tab → Custom events (`EventsSection` in `DataTabs.tsx`, `GET /api/control/hosting/apps/<appId>/events?range=&environmentId=`, any member): the list with Details per event (pages, property values), and how to send one.
 - **Migration `20261209100000_hosting_custom_events` must be applied to production with the deploy** (without it the intake drops events and the panel says Hosting is unavailable). No agent change, no `/api/v1` change. Demo step `19z28`. Tests `lib/hosting/__tests__/hostingEvents.test.ts`.
+
+## A job fails (December 9, upgrade round AX)
+
+Like Render's cron job failure notifications and Vercel's cron monitoring: a failing job no longer goes unnoticed.
+
+- **Rule** `rules.jobFailed` (on by default, also for settings saved earlier), alert kind `job_failed`, a condition alert (firing, then resolved). Message `jobFailedSummary` (`lib/hosting/hostingAlerts.ts`, pure): job name, exit code, scheduled or by hand, never the job's output. Resolved when `failingJobs` (pure: names whose latest finished run failed) over the environment's runs of the last 14 days is empty.
+- **When** (`alertOnJobRun` in `hostingAlertsStore.ts`, called from `storeJobResults` in `hostingStore.ts` only by the report that moves a run to its end, so each run counts once). One open alert per environment; later failures while it is open add nothing. Previews never alert; the environments setting applies. Links open the Jobs tab.
+- Cockpit Settings → Alerts switch "A job fails"; Recent alerts title "Job failed". Setup assist field `jobFailed`.
+- No migration, no agent change. Missed runs are detected from round AY. Demo step `19z29`. Tests in `lib/hosting/__tests__/hostingAlerts.test.ts`.
+
+## A job does not start (December 9, upgrade round AY)
+
+Like Vercel's cron monitoring and Render's missed-run notices: a job that never ran is no longer silent.
+
+- **Rule** `rules.jobMissed` (on by default, also for settings saved earlier), alert kind `job_missed`, a condition alert (firing, then resolved). Pure `missedJobs` (`lib/hosting/hostingAlerts.ts`): for each job, the latest due minute at least `JOB_MISSED_GRACE_MS` (10 minutes) ago (`previousCronRun` in `hostingOps.ts`, 8-day look-back) is missed when no scheduled run started at or after it (one minute of clock slack). A due time at or before the app's last save (`HostingApp.updatedAt`) is never judged, so new or changed schedules only count from their next run. Message `jobMissedSummary`: job, time in UTC, how many more, and how long the server has been silent when 5+ minutes.
+- **When** `checkMissedJobs` (`hostingAlertsStore.ts`) runs from `/api/cron/hosting-checks` every 5 minutes, after the waiting-checks sweep; `V19_HOSTING_MISSED_JOBS=off` pauses it (`V19_HOSTING_WAIT_CHECKS=off` now pauses only the sweep). Only the environment that runs jobs; previews never alert; the environments setting applies. One app's failure never stops the others.
+- Jobs tab: a job's row shows "Did not start at …" (same rule, `missedAt` in the operations view). Settings → Alerts switch "A job does not start"; Recent alerts title "Job did not start". Setup assist field `jobMissed`.
+- No migration, no agent change, no `/api/v1` change. Demo step `19z30`. Tests in `lib/hosting/__tests__/hostingAlerts.test.ts` and `hostingOps.test.ts`.
+
+## Cancel a deploy in progress (December 9, upgrade round AZ)
+
+Like Vercel's "Cancel Deployment": a deploy that is queued, building, downloading its image or starting can be cancelled, and the version serving now keeps serving.
+
+- **Status** `cancelled` (`RolloutStatus` in `lib/hosting/hostingKernel.ts`) is terminal: `canMove` refuses any move out of it (a late "healthy" report from an older agent can't move it on), `desiredState` never sends it to a server again, and the execution finishes as completed / cancelled. Agents can't report it. Pure rules in `lib/hosting/hostingCancel.ts` (`cancelRefusal`, `cancelReason`: "Cancelled by <name>[: note]", never an email address, note up to 200 characters; `cancelEffect`, `cancelledAmong`, `parseCheckList`).
+- **Store** `cancelRollout` (`hostingStore.ts`): only pending/building/pulling/starting (`not_in_progress` otherwise), compare-and-swap on the old status (`rollout_changed`), a line in the deploy log, the execution finished as cancelled, audit `hosting.deploy_cancelled` (Activity: "Cancelled a deploy in progress").
+- **Agent 0.21.0** (`deploy/hosting/agent.mjs`): the report endpoint takes `check: [rolloutId]` and answers `cancelled` (the reported or checked rollouts V19 has cancelled). The agent asks at each step: before the build, after it, after the image download, and after the health check before any traffic moves (started copies are removed). A build already running finishes first; nothing it built starts. Older agents finish the rollout, then reconcile puts the serving version back.
+- **Cockpit** Deployments: "Cancel deploy" on rows in progress, confirmed in place, for members who may deploy (`/api/control/hosting/apps/<id>/cancel`); the cancelled row shows who and why.
+- **API / CLI**: `POST /api/v1/hosting/apps/{app}/releases/{id}/cancel` (`deploy:request` explicit, owner must be able to deploy; never starts, approves or rolls back anything), release state `cancelled` with its reason; `vxl host cancel <app> <release> [--note]`; SDKs `cancelHostingRelease` / `cancel_hosting_release` / `CancelHostingRelease`. `vxl host promote|redeploy` stop following when a release is cancelled.
+- No migration. Servers need agent 0.21.0 for cancelling to stop work mid-way. Demo step `19z31`. Tests in `lib/hosting/__tests__/hostingCancel.test.ts`, `hostingKernel.test.ts`, `hostingApi.test.ts` and the CLI suite.

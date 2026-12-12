@@ -2,8 +2,8 @@
  * V19 Hosting operations: pure decisions for scaling, Git auto-deploy, deploy hooks, scheduled jobs, app
  * variables, traffic and uptime, and runtime events. No I/O, no Node-only imports (safe in the browser).
  */
-import { firewallHitsOf } from "@/lib/hosting/hostingFirewallRules";
-import { REPOSITORY_RE } from "@/lib/releaseops/serviceTargets";
+import { firewallHitsOf } from "./hostingFirewallRules";
+import { REPOSITORY_RE } from "../releaseops/serviceTargets";
 
 export const MAX_INSTANCES = 10;
 export const MAX_JOBS = 10;
@@ -137,6 +137,15 @@ export function nextCronRun(expr: string, from: Date): Date | null {
     if (!spec.month.has(t.getUTCMonth() + 1)) { t.setUTCDate(1); t.setUTCHours(0, 0, 0, 0); t.setUTCMonth(t.getUTCMonth() + 1); t.setTime(t.getTime() - 60_000); continue; }
     if (cronMatches(spec, t)) return new Date(t);
   }
+  return null;
+}
+
+/** The latest minute (UTC) at or before `atOrBefore` the schedule runs, looking back at most `lookbackMinutes`, or null. */
+export function previousCronRun(expr: string, atOrBefore: Date, lookbackMinutes = 8 * 24 * 60): Date | null {
+  const spec = parseCron(expr);
+  if (!spec) return null;
+  const t = new Date(Math.floor(atOrBefore.getTime() / 60_000) * 60_000);
+  for (let i = 0; i <= lookbackMinutes; i++, t.setTime(t.getTime() - 60_000)) if (cronMatches(spec, t)) return new Date(t);
   return null;
 }
 

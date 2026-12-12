@@ -4,16 +4,58 @@
  * with the same metric just before it, and says plainly whether it got worse. A failing comparison feeds the Watch
  * verdict (so Watch's rollback mode acts) and the V19 Hosting canary's automatic rollback. A metric V19 could not
  * read, or with too few points, is "unknown": never a pass, and never a reason to roll back.
+ *
+ * Log checks (Datadog Logs, CloudWatch Logs Insights) are metric checks whose series V19 builds itself: matching log
+ * lines counted per whole minute, with minutes the provider left out counted as 0 (the query ran and matched nothing).
  */
 
-export const METRIC_PROVIDERS = ["prometheus", "datadog", "aws_cloudwatch"] as const;
+export const METRIC_PROVIDERS = ["prometheus", "datadog", "aws_cloudwatch", "datadog_logs", "aws_cloudwatch_logs"] as const;
 export type MetricProvider = (typeof METRIC_PROVIDERS)[number];
-export const METRIC_PROVIDER_LABEL: Record<MetricProvider, string> = { prometheus: "Prometheus or Grafana", datadog: "Datadog", aws_cloudwatch: "Amazon CloudWatch" };
+export const METRIC_PROVIDER_LABEL: Record<MetricProvider, string> = { prometheus: "Prometheus or Grafana", datadog: "Datadog", aws_cloudwatch: "Amazon CloudWatch", datadog_logs: "Datadog Logs (count)", aws_cloudwatch_logs: "CloudWatch Logs (count)" };
+/** Log checks count matching log lines a minute; they read through the same connection as the provider's metrics. */
+/** Log lines can take a minute or two to become searchable, so the newest minutes are never counted. */
+export const LOG_INGEST_LAG_MINUTES = 2;
+export const LOG_PROVIDERS = ["datadog_logs", "aws_cloudwatch_logs"] as const satisfies readonly MetricProvider[];
+export const isLogProvider = (p: string): boolean => (LOG_PROVIDERS as readonly string[]).includes(p);
+/** The release-signal connection a provider reads through. */
+export const METRIC_CONNECTION: Record<MetricProvider, "prometheus" | "datadog" | "aws_cloudwatch"> = { prometheus: "prometheus", datadog: "datadog", aws_cloudwatch: "aws_cloudwatch", datadog_logs: "datadog", aws_cloudwatch_logs: "aws_cloudwatch" };
 export const METRIC_QUERY_HINT: Record<MetricProvider, string> = {
   prometheus: "A PromQL query that returns one series, e.g. sum(rate(http_requests_total{job=\"checkout\",code=~\"5..\"}[5m])) / sum(rate(http_requests_total{job=\"checkout\"}[5m]))",
   datadog: "A Datadog metric query that returns one series, e.g. avg:trace.http.request.duration{service:checkout}",
   aws_cloudwatch: "A CloudWatch Metrics Insights query that returns one series, e.g. SELECT AVG(TargetResponseTime) FROM \"AWS/ApplicationELB\" WHERE LoadBalancer = 'app/checkout/abc'",
+  datadog_logs: "A Datadog log search; V19 counts matching logs a minute, e.g. service:checkout status:error",
+  aws_cloudwatch_logs: "Log groups, then | and a Logs Insights filter; V19 counts matching lines a minute, e.g. /aws/lambda/checkout | filter @message like /ERROR/",
 };
+
+const LOG_GROUP = /^[A-Za-z0-9._/#-]{1,512}$/;
+/**
+ * A CloudWatch Logs check: "<group>[, <group> …] | <Logs Insights commands>". V19 adds its own
+ * "| stats count(*) by bin(1m)", so the commands may not aggregate themselves. Null when it doesn't parse.
+ */
+export function parseLogsInsightsCheck(query: string): { logGroups: string[]; commands: string } | null {
+  const bar = query.indexOf("|");
+  if (bar < 0) return null;
+  const logGroups = query.slice(0, bar).split(",").map((g) => g.trim()).filter(Boolean);
+  const commands = query.slice(bar + 1).trim();
+  if (logGroups.length === 0 || logGroups.length > 5 || !logGroups.every((g) => LOG_GROUP.test(g))) return null;
+  if (!commands || /\b(stats|limit|dedup)\b/i.test(commands)) return null;
+  return { logGroups, commands };
+}
+
+/**
+ * Counts per whole minute inside a window, oldest first: the minutes from the first whole minute at or after `from`
+ * to the last that ends by `to`. Buckets outside the window are ignored; minutes with no bucket count as 0.
+ */
+export function minuteCounts(buckets: ReadonlyArray<{ at: Date; count: number }>, window: TimeWindow): number[] {
+  const first = Math.ceil(window.from.getTime() / 60_000), end = Math.floor(window.to.getTime() / 60_000);
+  if (end <= first) return [];
+  const counts = new Array<number>(Math.min(end - first, 24 * 60)).fill(0);
+  for (const b of buckets) {
+    const minute = Math.floor(b.at.getTime() / 60_000) - first;
+    if (minute >= 0 && minute < counts.length && Number.isFinite(b.count) && b.count >= 0) counts[minute] += b.count;
+  }
+  return counts;
+}
 
 export const METRIC_DIRECTIONS = ["lower_is_better", "higher_is_better"] as const;
 export type MetricDirection = (typeof METRIC_DIRECTIONS)[number];
@@ -52,6 +94,7 @@ export function validateMetricCheck(raw: Record<string, unknown>): { ok: true; v
   const query = typeof raw.query === "string" ? raw.query.trim() : "";
   if (!query || query.length > 1000 || CONTROL.test(query)) return { ok: false, error: "query_invalid" };
   if (provider === "aws_cloudwatch" && !/^select\s/i.test(query)) return { ok: false, error: "query_invalid" };
+  if (provider === "aws_cloudwatch_logs" && !parseLogsInsightsCheck(query)) return { ok: false, error: "query_invalid" };
   const direction = raw.direction ?? "lower_is_better";
   if (typeof direction !== "string" || !(METRIC_DIRECTIONS as readonly string[]).includes(direction)) return { ok: false, error: "direction_invalid" };
   const warnPercent = raw.warnPercent === undefined ? 20 : Number(raw.warnPercent);
@@ -75,6 +118,16 @@ export function compareWindows(now: Date, changedAt: Date): { current: TimeWindo
   if (length < MIN_CURRENT_MINUTES * 60_000) return null;
   const baselineLength = Math.max(length, MIN_BASELINE_MINUTES * 60_000);
   return { current: { from, to: now }, baseline: { from: new Date(changedAt.getTime() - baselineLength), to: changedAt } };
+}
+
+/**
+ * The windows a comparison actually measured. Log counts leave out the newest minutes (ingestion lag), so their
+ * current window ends that much earlier; metrics measure the windows as given.
+ */
+export function measuredWindows(provider: string, windows: { current: TimeWindow; baseline: TimeWindow }, now: Date): { current: TimeWindow; baseline: TimeWindow } {
+  if (!isLogProvider(provider)) return windows;
+  const end = (to: Date) => new Date(Math.min(to.getTime(), now.getTime() - LOG_INGEST_LAG_MINUTES * 60_000));
+  return { current: { from: windows.current.from, to: end(windows.current.to) }, baseline: { from: windows.baseline.from, to: end(windows.baseline.to) } };
 }
 
 /** Is it time to run this metric check again? */
@@ -108,7 +161,7 @@ const before = (subject: MetricSubject) => (subject === "canary" ? "before the g
  * A baseline of 0 has no percentage: then only a minimum change set on the check can make it failing; without one
  * it is at most degraded, so an automatic rollback never rests on a ratio that does not exist.
  */
-export function compareMetric(check: Pick<MetricCheckInput, "name" | "direction" | "warnPercent" | "failPercent" | "minChange">, current: readonly number[], baseline: readonly number[], subject: MetricSubject = "release"): MetricComparison {
+export function compareMetric(check: Pick<MetricCheckInput, "name" | "direction" | "warnPercent" | "failPercent" | "minChange"> & { provider?: string }, current: readonly number[], baseline: readonly number[], subject: MetricSubject = "release"): MetricComparison {
   const finite = (xs: readonly number[]) => xs.filter((x) => Number.isFinite(x));
   const c = finite(current), b = finite(baseline);
   if (c.length < MIN_POINTS || b.length < MIN_POINTS) {
@@ -117,7 +170,8 @@ export function compareMetric(check: Pick<MetricCheckInput, "name" | "direction"
   }
   const cur = mean(c), base = mean(b);
   const worse = check.direction === "lower_is_better" ? cur - base : base - cur;
-  const was = `${formatMetric(cur)}, was ${formatMetric(base)} ${before(subject)}`;
+  const per = check.provider && isLogProvider(check.provider) ? " a minute" : "";
+  const was = `${formatMetric(cur)}${per}, was ${formatMetric(base)}${per} ${before(subject)}`;
   if (worse <= 0 || worse <= check.minChange) return { verdict: "pass", current: cur, baseline: base, changePercent: base === 0 ? null : Math.round(((cur - base) / Math.abs(base)) * 1000) / 10, reason: `${check.name}: ${was}, in line.` };
   if (base === 0) {
     const verdict: MetricVerdict = check.minChange > 0 ? "failing" : "degraded";

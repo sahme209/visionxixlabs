@@ -101,7 +101,7 @@ export function ApprovalQueue({ requests, listState = "ready", envName, preview,
     if (action === "reject") return { ok: true, text: q.yours ? "Withdrawn." : "Rejected. The requester sees your reason." };
     const data = r.data as { status: string; approvals: number; requiredApprovals: number };
     if (data.status !== "approved") return { ok: true, text: `You approved (${data.approvals} of ${data.requiredApprovals}). Waiting for the other approvers.` };
-    return { ok: true, text: q.kind === "merge" ? "Approved. The merge check updates on the pull request within seconds." : q.kind === "bypass" ? "Agreed. The requester can make this one emergency deployment within the hour." : q.repositoryFullName.startsWith("change:") ? "Approved. V19 makes the change once every approval is in and the environment's rules allow it." : q.yours ? "Self-approved and recorded as such. You can go ahead now." : "Approved. The requester can deploy now." };
+    return { ok: true, text: q.kind === "merge" ? "Approved. The merge check updates on the pull request within seconds." : q.kind === "exception" ? "Approved. The exception counts for this commit for 24 hours; the merge check updates within five minutes." : q.kind === "bypass" ? "Agreed. The requester can make this one emergency deployment within the hour." : q.repositoryFullName.startsWith("change:") ? "Approved. V19 makes the change once every approval is in and the environment's rules allow it." : q.yours ? "Self-approved and recorded as such. You can go ahead now." : "Approved. The requester can deploy now." };
   }
 
   function start(id: string, action: Action) {
@@ -191,7 +191,7 @@ export function ApprovalQueue({ requests, listState = "ready", envName, preview,
                     <label className="aq-check"><input type="checkbox" checked={selected.has(q.id)} onChange={() => toggle(q.id)} aria-label={`Select ${summary.title}`} /></label>
                     <div className="aq-body">
                       <p className="aq-title">
-                        {summary.kind === "bypass" && <span className="aq-chip" data-danger="true">Emergency bypass</span>}
+                        {summary.kind === "bypass" && <span className="aq-chip" data-danger="true">Emergency bypass</span>}{summary.kind === "exception" && <span className="aq-chip">Exception to merge rules</span>}
                         {soon && <span className="aq-chip" data-soon="true">{soon}</span>}
                         <span className="aq-title-text">{summary.title}</span>
                         {summary.number && <span className="aq-number">#{summary.number}</span>}

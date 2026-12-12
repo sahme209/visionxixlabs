@@ -93,6 +93,8 @@ export interface CheckResultInput {
   monthlyCostUsd?: number;
   /** Security scan checks only: finding counts. V19 fails the result when they are over the check's critical or high limit. */
   findings?: { critical: number; high: number; medium?: number; low?: number };
+  /** Security scan checks only, instead of findings: the scanner's SARIF 2.1.0 log (up to 4 MB). V19 reads the findings itself. */
+  sarif?: Record<string, unknown>;
   /** Code coverage checks only: coverage in percent. V19 fails the result under the check's minimum or past its allowed drop. */
   coverage?: { linePercent: number; branchPercent?: number };
 }
@@ -1020,6 +1022,15 @@ export class VisionXIXLabs {
     return this.post(`/api/v1/hosting/apps/${encodeURIComponent(app)}/releases`, { environment: input.environment, ...(input.ref ? { ref: input.ref } : {}), ...(input.changeTicket ? { changeTicket: input.changeTicket } : {}) }, { "Idempotency-Key": idempotencyKey });
   }
 
+  /**
+   * POST /api/v1/hosting/apps/{app}/releases/{id}/cancel — cancel a release still in progress (queued, building,
+   * downloading its image or starting). The version serving now keeps serving; a build already running finishes first
+   * and nothing it built starts. Never starts, approves or rolls back anything. Scope: deploy:request (explicit).
+   */
+  cancelHostingRelease(app: string, releaseId: string, note?: string): Promise<{ ok: true; data: HostingReleaseCancel }> {
+    return this.post(`/api/v1/hosting/apps/${encodeURIComponent(app)}/releases/${encodeURIComponent(releaseId)}/cancel`, note ? { note } : {});
+  }
+
   /** DELETE /api/v1/hosting/apps/{app}/env — remove one app variable from one environment or "*". Scope: hosting:variables. */
   removeHostingVariable(app: string, key: string, environment: string): Promise<{ ok: true; data: HostingVariableChange }> {
     return this.execute("DELETE", `/api/v1/hosting/apps/${encodeURIComponent(app)}/env?key=${encodeURIComponent(key)}&environment=${encodeURIComponent(environment)}`);
@@ -1181,7 +1192,7 @@ export interface HostingAppSummary {
 }
 
 /** Where a release stands: serving its environment, part-way through a gradual rollout, still being built, or not serving. */
-export type HostingReleaseState = "live" | "rolling_out" | "building" | "failed" | "replaced" | "removed";
+export type HostingReleaseState = "live" | "rolling_out" | "building" | "failed" | "replaced" | "removed" | "cancelled";
 
 /** listHostingReleases: one release. startedBy is a name, never an email address. */
 export interface HostingRelease {
@@ -1289,6 +1300,13 @@ export interface HostingVariableChange {
   preview: { branch: string | null } | null;
   change: "added" | "updated" | "unchanged" | "removed";
   message: string;
+}
+
+/** cancelHostingRelease: the release is cancelled; `effect` says what happens on the server. */
+export interface HostingReleaseCancel {
+  releaseId: string;
+  state: "cancelled";
+  effect: string;
 }
 
 /** promoteHostingRelease / redeployHostingApp: the governed deploy that started. Follow `releaseId` with getHostingRelease. */

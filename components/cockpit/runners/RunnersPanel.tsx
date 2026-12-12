@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { CI_MAX_ATTEMPTS, CI_SUPERSEDED_REASON, ciReasonLabel, formatDuration, speedComparison, waitAndRun, waitAndRunLabel } from "@/lib/ci/ciKernel";
+import { RunnerDeploys, type RunnerDeploy } from "./RunnerDeploys";
 import { flakyRepoLine, type FlakyReport } from "@/lib/ci/flakyReport";
 import { jobsNeedingLook, readAtLabel } from "@/lib/ci/jobAttention";
 
@@ -10,7 +11,7 @@ type Server = { id: string; name: string; health: string; facts: { architecture?
 type AgentRun = { id: string; repository: string; branch: string; commitSha: string; status: string; reason: string | null; createdAt: string; finishedAt: string | null; durationMs: number | null; commands: string[] };
 type Job = { id: string; owner: string; name: string; commitSha: string; ref: string; prNumber: number | null; event: string; status: string; createdAt: string; claimedAt: string | null; finishedAt: string | null; durationMs: number | null; reason: string | null; statusPosted: string | null; githubDurationMs: number | null; githubWorkflow: string | null; attempt?: number; flaky?: { label: string; failedStep: string | null } | null };
 /** flakyReport: null when the server couldn't read it (said so), undefined from an older server (left out). */
-type Data = { canManage: boolean; canCancel: boolean; servers: Server[]; jobs: Job[]; agentRuns?: AgentRun[]; flakyReport?: FlakyReport | null };
+type Data = { canManage: boolean; canCancel: boolean; servers: Server[]; jobs: Job[]; agentRuns?: AgentRun[]; deploys?: RunnerDeploy[] | null; flakyReport?: FlakyReport | null };
 
 const STATUS: Record<string, { label: string; className: string; tone: "ok" | "bad" | "live" | "neutral" }> = {
   queued: { label: "Queued", className: "text-zinc-300", tone: "neutral" },
@@ -86,6 +87,8 @@ export function RunnersPanel() {
   const [done, setDone] = useState<string>();
   const [busy, setBusy] = useState<string>();
   const [readAt, setReadAt] = useState<number>();
+  const liveDeploy = useRef(false);
+  useEffect(() => { liveDeploy.current = Boolean(data?.deploys?.some((d) => d.status === "queued" || d.status === "running")); }, [data]);
   const load = useCallback(async () => {
     const res = await fetch("/api/control/runners", { cache: "no-store" }).catch(() => null);
     const body = res ? await res.json().catch(() => null) as { ok?: boolean; data?: Data } | null : null;
@@ -93,8 +96,15 @@ export function RunnersPanel() {
   }, []);
   useEffect(() => {
     void load();
-    // Every 10 seconds while the tab is in view, and at once when it comes back.
-    const t = setInterval(() => { if (!document.hidden) void load(); }, 10_000);
+    // Every 10 seconds while the tab is in view (every 3 while a deploy is live), and at once when it comes back.
+    let seconds = 0;
+    const t = setInterval(() => {
+      if (document.hidden) return;
+      seconds += 1;
+      if (seconds < (liveDeploy.current ? 3 : 10)) return;
+      seconds = 0;
+      void load();
+    }, 1_000);
     const back = () => void load();
     window.addEventListener("focus", back);
     return () => { clearInterval(t); window.removeEventListener("focus", back); };
@@ -192,7 +202,7 @@ export function RunnersPanel() {
           </dl>
         </section>
       )}
-      <section aria-label="Servers" className="cockpit-card cockpit-card-flush">
+      <section id="servers" aria-label="Servers" className="cockpit-card cockpit-card-flush">
         <h2 className="border-b border-white/8 px-4 py-3 text-sm text-zinc-200">Servers</h2>
         {data.servers.length === 0 && <p className="px-4 py-3 text-sm text-zinc-400">Add a server under <Link href="/control/hosting" className="underline">Hosting</Link> first, then switch it on for test jobs here.</p>}
         <ul>{data.servers.map((s) => <RunnerRow key={`${s.id}:${s.ciEnabled}:${s.ciCpus}:${s.ciMemoryMb}:${s.ciScope ?? "all"}:${s.agentRunsEnabled === true}`} server={s} canManage={data.canManage} onSaved={(m) => { setMessage(m); void load(); }} />)}</ul>
@@ -231,6 +241,7 @@ export function RunnersPanel() {
         </ul>
         {data.jobs.length > 0 && <p className="cockpit-job-key" aria-hidden="true"><span data-part="wait" /> waiting for a runner <span data-part="run" /> running <span data-part="github" /> the same commit on GitHub</p>}
       </section>
+      <RunnerDeploys deploys={data.deploys === undefined ? [] : data.deploys} canCancel={data.canCancel} onChanged={load} />
       {((data.agentRuns?.length ?? 0) > 0 || data.servers.some((s) => s.agentRunsEnabled)) && (
         <section aria-label="Agent runs" className="cockpit-card cockpit-card-flush">
           <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-white/8 px-4 py-3">

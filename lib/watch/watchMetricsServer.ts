@@ -1,7 +1,8 @@
 import "server-only";
 /**
  * V19 Watch metric checks, IO boundary: composes metricVerification.ts (pure) with Prisma and the workspace's own
- * release-signal connections (Prometheus or Grafana, Datadog, Amazon CloudWatch). Read-only towards the provider.
+ * release-signal connections (Prometheus or Grafana, Datadog, Amazon CloudWatch; log counts from Datadog Logs and
+ * CloudWatch Logs Insights). Read-only towards the provider.
  * The Watch cron runs each enabled check at most every five minutes, and only while a V19 Hosting canary of the service
  * is running or its live release is inside the service's soak window. Results are kept per release or canary; Watch's
  * verdict (and so its rollback mode) and the canary's automatic rollback read them. Unreadable is recorded as unknown.
@@ -11,11 +12,11 @@ import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEve
 import { canaryStatsOf } from "@/lib/hosting/hostingCanary";
 import { DatadogReadClient, type DatadogSite } from "@/lib/integrations/datadog/datadogReadClient";
 import { PrometheusReadClient } from "@/lib/integrations/prometheus/prometheusReadClient";
-import { readCloudWatchMetric } from "@/lib/integrations/cloudalarms/cloudAlarmsReadClient";
+import { readCloudWatchLogCounts, readCloudWatchMetric } from "@/lib/integrations/cloudalarms/cloudAlarmsReadClient";
 import { loadSignalConnection } from "@/lib/integrations/signals/signalConnection";
 import {
-  canaryMetricProblem, compareMetric, compareWindows, latestPerCheck, MAX_METRIC_CHECKS_PER_SERVICE, metricCheckDue, metricErrorCode, unreadableMetric, validateMetricCheck,
-  type MetricComparison, type MetricProvider, type MetricSubject, type MetricVerdict,
+  canaryMetricProblem, compareMetric, LOG_INGEST_LAG_MINUTES, compareWindows, latestPerCheck, measuredWindows, MAX_METRIC_CHECKS_PER_SERVICE, METRIC_CONNECTION, metricCheckDue, metricErrorCode, minuteCounts, parseLogsInsightsCheck, unreadableMetric, validateMetricCheck,
+  type MetricComparison, type MetricProvider, type MetricSubject, type MetricVerdict, type TimeWindow,
 } from "@/lib/watch/metricVerification";
 import type { MetricLine } from "@/lib/watch/watchKernel";
 
@@ -26,7 +27,15 @@ export type MetricQuery = (input: { organizationId: string; provider: MetricProv
 
 /** Run one query through the workspace's connection for that provider. */
 export const queryMetricSeries: MetricQuery = async ({ organizationId, provider, query, from, to, now }) => {
-  const c = await loadSignalConnection(organizationId, provider).catch(() => { throw new Error("metric_provider_not_connected"); });
+  const c = await loadSignalConnection(organizationId, METRIC_CONNECTION[provider]).catch(() => { throw new Error("metric_provider_not_connected"); });
+  // Logs arrive late: the last LOG_INGEST_LAG_MINUTES before now are left out, or they would look like fewer errors.
+  const counted = { from, to: new Date(Math.min(to.getTime(), now.getTime() - LOG_INGEST_LAG_MINUTES * 60_000)) };
+  if (provider === "datadog_logs") return minuteCounts(await new DatadogReadClient(c.settings.site as DatadogSite, c.secret.apiKey, c.secret.appKey).countLogs(query, from, to), counted);
+  if (provider === "aws_cloudwatch_logs") {
+    const parsed = parseLogsInsightsCheck(query);
+    if (!parsed) throw new Error("cloudwatch_query_invalid");
+    return minuteCounts(await readCloudWatchLogCounts({ organizationId, region: c.settings.region, roleArn: c.settings.roleArn, ...parsed, from, to, now }), counted);
+  }
   if (provider === "prometheus") return new PrometheusReadClient(c.settings.baseUrl, { token: c.secret.token, user: c.settings.user }).queryRange(query, from, to);
   if (provider === "datadog") return new DatadogReadClient(c.settings.site as DatadogSite, c.secret.apiKey, c.secret.appKey).querySeries(query, from, to);
   return readCloudWatchMetric({ organizationId, region: c.settings.region, roleArn: c.settings.roleArn, query, from, to, now });
@@ -57,19 +66,40 @@ async function subjectOf(service: ServiceRow, now: Date): Promise<Subject | null
 }
 
 /** Compare one metric check for one subject. Never throws: an unreadable metric is an unknown comparison. */
-export async function compareCheck(check: { name: string; provider: string; query: string; direction: string; warnPercent: number; failPercent: number; minChange: number }, organizationId: string, subject: Pick<Subject, "kind" | "changedAt">, query: MetricQuery, now: Date): Promise<MetricComparison | null> {
-  const windows = compareWindows(now, subject.changedAt);
-  if (!windows) return null;
+export async function compareCheck(check: { name: string; provider: string; query: string; direction: string; warnPercent: number; failPercent: number; minChange: number }, organizationId: string, subject: Pick<Subject, "kind" | "changedAt">, query: MetricQuery, now: Date): Promise<(MetricComparison & { windows: { current: TimeWindow; baseline: TimeWindow } }) | null> {
+  const asked = compareWindows(now, subject.changedAt);
+  if (!asked) return null;
+  // The windows this comparison measured, kept with the result so the release evidence pack can say what was compared.
+  const windows = measuredWindows(check.provider, asked, now);
   const v = validateMetricCheck(check as unknown as Record<string, unknown>);
-  if (!v.ok) return unreadableMetric(check.name, "metric_check_invalid");
+  if (!v.ok) return { ...unreadableMetric(check.name, "metric_check_invalid"), windows };
   try {
     const [current, baseline] = await Promise.all([
-      query({ organizationId, provider: v.value.provider, query: v.value.query, ...windows.current, now }),
-      query({ organizationId, provider: v.value.provider, query: v.value.query, ...windows.baseline, now }),
+      query({ organizationId, provider: v.value.provider, query: v.value.query, ...asked.current, now }),
+      query({ organizationId, provider: v.value.provider, query: v.value.query, ...asked.baseline, now }),
     ]);
-    return compareMetric(v.value, current, baseline, subject.kind);
+    return { ...compareMetric(v.value, current, baseline, subject.kind), windows };
   } catch (err) {
-    return unreadableMetric(check.name, metricErrorCode(err));
+    return { ...unreadableMetric(check.name, metricErrorCode(err)), windows };
+  }
+}
+
+const missingColumn = (err: unknown) => { const code = (err as { code?: string } | null)?.code; return code === "P2021" || code === "P2022"; };
+
+/**
+ * Save one comparison with what it compared (check name, provider, query, direction, both windows). Until the
+ * migration that adds those columns is applied the row is saved without them, so metric checks keep working.
+ */
+export async function saveMetricResult(base: { organizationId: string; serviceId: string; checkId: string; executionId: string | null; canaryRolloutId: string | null; at: Date; verdict: string; current: number | null; baseline: number | null; changePercent: number | null; reason: string }, compared: { checkName: string; provider: string; query: string; direction: string; windows: { current: TimeWindow; baseline: TimeWindow } }): Promise<void> {
+  const data = { ...base, reason: base.reason.slice(0, 1000) };
+  try {
+    await prisma.watchMetricResult.create({ data: {
+      ...data, checkName: compared.checkName.slice(0, 200), provider: compared.provider, query: compared.query.slice(0, 4000), direction: compared.direction,
+      currentFrom: compared.windows.current.from, currentTo: compared.windows.current.to, baselineFrom: compared.windows.baseline.from, baselineTo: compared.windows.baseline.to,
+    } });
+  } catch (err) {
+    if (!missingColumn(err)) throw err;
+    await prisma.watchMetricResult.create({ data });
   }
 }
 
@@ -98,10 +128,10 @@ export async function runMetricChecks(deps: { query?: MetricQuery; clock?: () =>
         if (claimed.count !== 1) return false;
         const result = await compareCheck(check, service.organizationId, subject, query, now);
         if (!result) return false;
-        await prisma.watchMetricResult.create({ data: {
+        await saveMetricResult({
           organizationId: service.organizationId, serviceId: service.id, checkId: check.id, executionId: subject.executionId, canaryRolloutId: subject.canaryRolloutId,
-          at: now, verdict: result.verdict, current: result.current, baseline: result.baseline, changePercent: result.changePercent, reason: result.reason.slice(0, 1000),
-        } });
+          at: now, verdict: result.verdict, current: result.current, baseline: result.baseline, changePercent: result.changePercent, reason: result.reason,
+        }, { checkName: check.name, provider: check.provider, query: check.query, direction: check.direction, windows: result.windows });
         await prisma.watchMetricCheck.update({ where: { id: check.id }, data: { lastVerdict: result.verdict } });
         if (result.verdict === "failing" && check.lastVerdict !== "failing") {
           await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: service.organizationId, kind: "watch.metric_failing", subjectKind: "watch_service", subjectId: service.id, summary: `V19 Watch: ${result.reason}`, actorUserId: null, outcome: "error", detailJson: { checkId: check.id, subject: subject.kind, executionId: subject.executionId, canaryRolloutId: subject.canaryRolloutId, current: result.current, baseline: result.baseline } }).catch(() => undefined);

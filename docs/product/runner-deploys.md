@@ -1,0 +1,89 @@
+# Deploys on the V19 Runner
+
+A V19 Runner, the same server agent that runs a repository's tests, can run its governed deploys too. With this, a
+deploy no longer needs GitHub Actions or a V19 Hosting image. V19 decides whether the deploy may go (every gate), then
+runs the repository's own deploy steps on a server the workspace owns, and records what happened.
+
+## Setting it up
+
+1. Add `.v19/deploy.json` to the repository. It has the same shape as `.v19/ci.json`: `image`, `timeoutMinutes`, `env`,
+   `packages`, `secrets` (V19 Secrets by name) and `steps` (`{ name, run, timeoutMinutes }`).
+2. In the desktop app, an owner or admin (`policy:manage`) opens Settings → Environments → an environment →
+   "Deploy with a V19 Runner", then picks the repository and a server (`RunnerTargetsEditor`,
+   `/api/desktop/environments/runner-targets`, audit `environment.runner_target_set|runner_target_removed`). The server
+   must be active and have test jobs switched on.
+3. If the same repository already has an image, workflow or V19 Hosting target in that environment, that target wins.
+   V19 refuses the runner target (`other_target_wins`) rather than show a target that would never be used.
+
+## What a deploy does
+
+- `runGovernedDeploy` picks targets in this order: image → workflow → V19 Hosting → **runner** → default. Every gate
+  runs first: approvals, freezes, change windows, deploy slots, the production guard and branch policy.
+- It reads `.v19/deploy.json` at the exact commit being deployed. A missing, invalid, too large or unreadable file
+  refuses the deploy before anything is queued (`deploy_process_missing|invalid|too_large|unreadable`). The desktop
+  preflight shows the same reason, plus the server and step count.
+- The environment's resolved variables are added as plain env values over the file's `env`. V19 always sets these
+  last: `V19_DEPLOY` (`deploy` or `rollback`), `V19_ENVIRONMENT`, `V19_COMMIT`, `V19_EXECUTION` and `V19_REPOSITORY`.
+  Names that are invalid or reserved are skipped, and the job lists them.
+- The reservation moves to `queued` with `deployMode: "runner"` in the same transaction that creates the
+  `RunnerDeployJob` (`dpl_` ids). Evidence operation `runner_deploy`.
+- The runner claims the job through the same four endpoints as test jobs (`/api/hosting/agent/ci/claim|report|source|waiting`).
+  Deploys are claimed before test jobs, and only by the target's own server. The agent needed no update.
+- On claim, it reads the V19 Secrets the file names, scoped to that environment. The read is recorded against the
+  deployment execution, so the release record and the rollback note show which versions the deploy used.
+- Output variables: a step prints `##v19[set-output name=NAME]value`. V19 parses the reported log (lines split across
+  reports are joined) and merges the values into `DeploymentExecution.outputs` with compare-and-swap. Values that look
+  like credentials are left out, and audit `deployment.outputs_recorded` says so. This is best-effort and never decides
+  a deploy.
+- Finishing closes the deployment execution with `success`, `failure` or `cancelled`. It also writes
+  `release.deploy_completed` (naming the first failed step), sends the outcome webhooks, and opens an incident for a
+  failed or timed-out deploy.
+
+## Rollback
+
+A rollback to an earlier runner deploy runs that deploy's **recorded** pipeline again, never today's file, with
+`V19_DEPLOY=rollback` and fresh V19 facts. A deploy with no recorded pipeline is refused (`rollback_target_not_pinned`).
+Rollbacks skip the production guard, as they do for every other target.
+
+Promotion between environments still refuses runner deploys (`branch_policy_promotion_artifact_unverified`). That will
+change when releases (an immutable package) arrive in the deploy process work.
+
+## Safety
+
+- The 5-minute sweep (in `/api/cron/forgejo-merge-checks`) handles three cases:
+  - A runner silent for 3 minutes, or a deploy past its time limit plus 5 minutes: `timed_out`, never a success.
+  - A deploy no runner took within 30 minutes: `cancelled` with `no_runner_available`, before any step ran.
+  - A person's Stop (`runner_deploy.cancel_requested`): a queued deploy ends at once, a running one at the next report.
+    Steps that already ran are not undone, and V19 says so.
+- Steps run in the same locked-down container as test jobs, but receive the secrets the file names. Use a server you
+  trust with that environment.
+- Logs are masked again when read (`readRunnerDeployLog`).
+
+## Where it shows
+
+- Cockpit Runners → Deploys (`components/cockpit/runners/RunnerDeploys.tsx`, rules in `lib/runnerDeploy/deployPresentation.ts`):
+  - Live deploys first, then failures and timeouts from the last day, then the rest. The summary counts only what needs a
+    person ("1 in progress · 1 went wrong in the last day", or "Nothing needs you").
+  - One plain sentence per deploy naming repository, commit and environment ("failed at “Migrate”. Nothing after it
+    ran."). A timeout is never called a success.
+  - One next action on the row: Watch the log (live), See why "<step>" failed (failed, timed out, runner stopped
+    reporting), Check the server (no runner picked it up), Log otherwise. Stop for roles that can apply changes.
+  - Steps as chips with the running one marked, and "N of M steps done" while live.
+  - The log opens by itself for a deploy running now or failed in the last hour, at the failed step; it refreshes every
+    3 seconds while the deploy runs (the list too), and says when a refresh failed instead of showing stale text.
+- Desktop Settings → Environments → Deploy with a V19 Runner says what a save or removal changed in one line.
+- Desktop Deploy readiness: "Runs on the V19 Runner <server> (N steps)".
+- The release record, through the deployment execution, its secret reads and its outputs.
+
+## Code
+
+- Pure rules: `lib/runnerDeploy/runnerDeployKernel.ts`, `lib/runnerDeploy/deployPresentation.ts`.
+- I/O: `lib/runnerDeploy/runnerDeployStore.ts`.
+- Wiring: `lib/releaseops/governedDeploy.ts`, `governedRollback.ts`, `deploymentEvidence.ts`.
+- Tests: `lib/runnerDeploy/__tests__`, `app/api/desktop/environments/runner-targets/__tests__` and the runner cases in
+  `app/api/desktop/environments/deploy/__tests__/route.test.ts`.
+- Demo step: `18r4`.
+- Migration `20261209100000_runner_deploys` must be applied to production with the deploy. Without it, deploys to
+  every other target keep working (a missing table means no runner target), but runner targets can't be saved.
+
+Only seen running in automated tests so far. Don't claim a real server deploy until one is observed.

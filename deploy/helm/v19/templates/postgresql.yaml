@@ -1,0 +1,98 @@
+{{- if .Values.postgresql.enabled }}
+{{- /* Bundled PostgreSQL for trials and tests only. Verified TLS like any real database: a CA and
+       server certificate made here once and kept across upgrades; the app trusts only this CA. */}}
+{{- $full := include "v19.fullname" . }}
+{{- $svc := printf "%s-postgresql" $full }}
+{{- $tlsName := printf "%s-tls" $svc }}
+{{- $prior := (lookup "v1" "Secret" .Release.Namespace $tlsName).data | default dict }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $tlsName }}
+  labels: {{- include "v19.labels" . | nindent 4 }}
+type: Opaque
+data:
+{{- if hasKey $prior "tls.key" }}
+  ca.crt: {{ get $prior "ca.crt" }}
+  tls.crt: {{ get $prior "tls.crt" }}
+  tls.key: {{ get $prior "tls.key" }}
+{{- else }}
+{{- $ca := genCA (printf "%s CA" $svc) 3650 }}
+{{- $cert := genSignedCert $svc nil (list $svc (printf "%s.%s" $svc .Release.Namespace) (printf "%s.%s.svc" $svc .Release.Namespace) (printf "%s.%s.svc.cluster.local" $svc .Release.Namespace)) 3650 $ca }}
+  ca.crt: {{ $ca.Cert | b64enc }}
+  tls.crt: {{ $cert.Cert | b64enc }}
+  tls.key: {{ $cert.Key | b64enc }}
+{{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $svc }}
+  labels: {{- include "v19.labels" . | nindent 4 }}
+spec:
+  selector: {{- include "v19.selector" . | nindent 4 }}
+    app.kubernetes.io/component: postgresql
+  ports: [{ name: postgres, port: 5432, targetPort: 5432 }]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $svc }}
+  labels: {{- include "v19.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgresql
+spec:
+  serviceName: {{ $svc }}
+  replicas: 1
+  selector:
+    matchLabels: {{- include "v19.selector" . | nindent 6 }}
+      app.kubernetes.io/component: postgresql
+  template:
+    metadata:
+      labels: {{- include "v19.selector" . | nindent 8 }}
+        app.kubernetes.io/component: postgresql
+    spec:
+      automountServiceAccountToken: false
+      {{- include "v19.imagePullSecrets" . | nindent 6 }}
+      securityContext: {{- include "v19.podSecurity" (dict "uid" 999) | nindent 8 }}
+      initContainers:
+        # PostgreSQL wants its key owned by its own user with no group or world access.
+        - name: tls-files
+          image: {{ include "v19.postgresImage" (dict "global" .Values.global "image" .Values.postgresql.image) }}
+          command: ["sh", "-c", "cp /tls-src/tls.crt /tls-src/tls.key /tls/ && chmod 600 /tls/tls.key"]
+          securityContext: {{- include "v19.containerSecurity" . | nindent 12 }}
+          volumeMounts:
+            - { name: tls-src, mountPath: /tls-src, readOnly: true }
+            - { name: tls, mountPath: /tls }
+      containers:
+        - name: postgresql
+          image: {{ include "v19.postgresImage" (dict "global" .Values.global "image" .Values.postgresql.image) }}
+          args: ["-c", "ssl=on", "-c", "ssl_cert_file=/tls/tls.crt", "-c", "ssl_key_file=/tls/tls.key", "-c", "ssl_min_protocol_version=TLSv1.2"]
+          env:
+            - { name: POSTGRES_DB, value: v19 }
+            - { name: POSTGRES_USER, value: v19 }
+            - { name: POSTGRES_PASSWORD, value: {{ required "postgresql.password is required" .Values.postgresql.password | quote }} }
+            - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
+          ports: [{ name: postgres, containerPort: 5432 }]
+          readinessProbe:
+            exec: { command: ["pg_isready", "-h", "127.0.0.1", "-U", "v19", "-d", "v19"] }
+            periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql/data }
+            - { name: tls, mountPath: /tls }
+            - { name: run, mountPath: /var/run/postgresql }
+      volumes:
+        - { name: tls-src, secret: { secretName: {{ $tlsName }} } }
+        - { name: tls, emptyDir: {} }
+        - { name: run, emptyDir: {} }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- with .Values.postgresql.persistence.storageClass }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources: { requests: { storage: {{ .Values.postgresql.persistence.size }} } }
+{{- end }}

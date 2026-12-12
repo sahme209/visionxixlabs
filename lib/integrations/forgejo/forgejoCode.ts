@@ -17,6 +17,8 @@ import type { FreshnessEvidence } from "./upToDateRule";
 import { collectCodeOwners, createForgejoMergeCheckClient, evaluatePull, type ForgejoOpenPullRequest } from "./forgejoMergeCheckClient";
 import { loadMergeRules } from "./forgejoMergeCheckRun";
 import { MERGE_APPROVAL_KIND, mergeApprovalSubject, v19ApprovedEnvironmentsFor } from "./forgejoMergeApprovals";
+import { markExceptionsUsed, v19ExceptionsFor } from "./forgejoMergeExceptions";
+import { exceptionLine } from "./mergeExceptions";
 import type { CodeOwnersEvidence, MergeCheckRule, MergeCheckVerdict } from "./mergeCheck";
 import { addedLines, parseUnifiedDiff, type ParsedDiff } from "./unifiedDiff";
 import { assessPullRisk, type PullRiskResult } from "./pullRisk";
@@ -24,6 +26,7 @@ import { mergePlanFor, type MergePlan } from "./mergeRequirements";
 import type { DiffFile } from "./unifiedDiff";
 import { buildStacks, OPEN_PULLS_LIMIT, restackPlan, restackSentence, type RestackOutcome, type PullStack, type RestackStep, type StackPull } from "./pullStacks";
 import { historyRefusal, historyVerdict, restackStyle, withServerKey, type HistoryRefusal, type HistoryVerdict, type MergeStyleSettings } from "./historyRules";
+import { trialLine } from "./ruleTrials";
 import type { ConversationEvidence } from "./conversationRule";
 import { groupLineThreads, type LineThread, type ThreadMark } from "./lineThreads";
 import { loadConversationEvidence, readThreadMarks, THREAD_REOPENED_KIND, THREAD_RESOLVED_KIND } from "./conversationEvidenceServer";
@@ -181,6 +184,7 @@ export async function loadPullReview(
       const evaluated = await evaluatePull(checkClient, checkPull, rules, {
         botLogin,
         v19ApprovedEnvironments: (target) => v19ApprovedEnvironmentsFor(organizationId, registered.owner, registered.name, target).catch(() => []),
+        v19Exceptions: (target) => v19ExceptionsFor(organizationId, registered.owner, registered.name, target).catch(() => ({})),
         conversations: () => loadConversationEvidence(organizationId, client, registered.id, pull.number),
         deployments: (target, targets) => loadDeploymentEvidence(organizationId, `${registered.owner}/${registered.name}`, target, targets),
         secrets: () => loadSecretEvidence(organizationId, client, registered.id, pull.number),
@@ -349,7 +353,12 @@ export async function mergePullFromV19(input: {
     }
 
     const scope = verdict.environments.length > 0 ? `V19's merge check passed for ${verdict.environments.join(", ")}` : "no V19 deploy rule covers this branch";
-    await client.addComment(input.number, `Merged in V19 by **${input.userName}** (${input.style}, commit \`${pull.headSha.slice(0, 12)}\`): ${scope}.`).catch(() => undefined);
+    const trialRules = verdict.trial?.rules ?? [];
+    const trialNote = trialRules.length > 0 ? ` ${trialLine(trialRules)}` : "";
+    const exceptedRules = verdict.excepted?.rules ?? [];
+    const exceptionNote = exceptedRules.length > 0 ? ` ${exceptionLine(exceptedRules)}` : "";
+    if (exceptedRules.length > 0) await markExceptionsUsed(input.organizationId, registered.owner, registered.name, pull.headSha).catch(() => undefined);
+    await client.addComment(input.number, `Merged in V19 by **${input.userName}** (${input.style}, commit \`${pull.headSha.slice(0, 12)}\`): ${scope}.${trialNote}${exceptionNote}`).catch(() => undefined);
     await appendAuditEvent(prisma as unknown as AuditEventRepo, {
       organizationId: input.organizationId,
       kind: "forgejo.pull_merged",
@@ -358,7 +367,7 @@ export async function mergePullFromV19(input: {
       outcome: "ok",
       summary: `Merged ${registered.owner}/${registered.name}#${pull.number} into ${pull.baseRef} (${input.style}) at ${pull.headSha.slice(0, 12)}`,
       actorUserId: input.userId,
-      detailJson: { number: pull.number, headSha: pull.headSha, targetBranch: pull.baseRef, style: input.style, environments: verdict.environments, approvedIn: verdict.approvedIn ?? null },
+      detailJson: { number: pull.number, headSha: pull.headSha, targetBranch: pull.baseRef, style: input.style, environments: verdict.environments, approvedIn: verdict.approvedIn ?? null, trialReasons: verdict.trial?.reasons ?? [], trialRules, exceptedReasons: verdict.excepted?.reasons ?? [], exceptedRules },
     }).catch(() => undefined);
     return { ok: true, mergedSha: pull.headSha, environments: verdict.environments, restacked, restackSummary, branchDeleted };
   } catch (error) {
@@ -476,6 +485,7 @@ export async function pullVerdict(
   const { verdict } = await evaluatePull(checkClient, toCheckPull(pull), rules, {
     botLogin,
     v19ApprovedEnvironments: (target) => v19ApprovedEnvironmentsFor(organizationId, registered.owner, registered.name, target).catch(() => []),
+    v19Exceptions: (target) => v19ExceptionsFor(organizationId, registered.owner, registered.name, target).catch(() => ({})),
     conversations: (target) => loadConversationEvidence(organizationId, client, registered.id, target.number),
     deployments: (target, targets) => loadDeploymentEvidence(organizationId, `${registered.owner}/${registered.name}`, target, targets),
     secrets: (target) => loadSecretEvidence(organizationId, client, registered.id, target.number),

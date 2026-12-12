@@ -12,6 +12,7 @@ import { MAX_PICTURES_IN_ZIP, evidencePackZip, verificationSteps, type PackAttac
 import { listPreviewVisitsForCommit, readPreviewScreenshot } from "@/lib/preview/previewStore";
 import { listReachForEvidence } from "@/lib/reach/reachStore";
 import { readReleaseServices } from "./releaseServicesRead";
+import { readWatchVerification } from "./watchVerificationRead";
 
 export const EVIDENCE_REPO = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
 export const EVIDENCE_SHA = /^[0-9a-fA-F]{40}$/;
@@ -54,10 +55,11 @@ export async function assembleReleaseEvidence(organizationId: string, repository
   ]);
   const envById = new Map(environments.map((e) => [e.id, e]));
   // V19's own services' environments may be ones no deployment row named (a Watch service elsewhere), so names fall back to the id.
-  const [previewVisits, reach, v19Services] = await Promise.all([
+  const [previewVisits, reach, v19Services, watchVerification] = await Promise.all([
     listPreviewVisitsForCommit(organizationId, repositoryFullName, [...new Set([commitSha, commit])]).catch(() => []),
     listReachForEvidence(organizationId, approvalRows.map((a) => a.id)).catch(() => []),
     readReleaseServices(organizationId, repositoryFullName, [...new Set([commitSha, commit])], executions, (id) => envById.get(id)?.name ?? (id || "an environment"), (id) => emailOf(id) ?? id),
+    readWatchVerification(organizationId, [...new Set([commitSha, commit])], executions, (id) => envById.get(id)?.name ?? (id || "an environment")),
   ]);
   const { digest, pack } = buildReleaseEvidencePack({
     organizationId, repositoryFullName, commitSha, generatedAt: now.toISOString(),
@@ -88,6 +90,7 @@ export async function assembleReleaseEvidence(organizationId: string, repository
       return record ? [record] : [];
     }),
     v19Services,
+    watchVerification,
     previewVisits: previewVisits.map((v) => ({
       id: v.id, actor: v.actor, by: v.byEmail ?? v.byName, host: v.host, approvalId: v.approvalId, startedAt: v.startedAt, endedAt: v.endedAt, seconds: v.seconds,
       liveCommitSha: v.liveCommitSha, buildMatch: v.match, buildChanged: v.buildChanged, pages: v.pages, refused: v.refused, answeredStatus: v.probe ? v.probe.status : null,

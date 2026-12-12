@@ -170,7 +170,7 @@ async function linesFor(organizationId: string, appId: string, rows: RolloutRow[
       canaryPercent: r.status === "healthy" && r.canaryState === "running" ? steps[r.canaryStep] ?? null : null,
       createdAt: r.createdAt.toISOString(),
       finishedAt: r.finishedAt?.toISOString() ?? null,
-      reason: r.status === "failed" ? r.reason : null,
+      reason: r.status === "failed" || r.status === "cancelled" ? r.reason : null,
       health: h ? { verdict: h.verdict, pill: h.pill, sentence: h.sentence } : null,
     };
   });

@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { canRollBackTo, durationLabel, previousGoodRelease } from "@/lib/hosting/hostingDisplay";
 import { LogViewer } from "./LogViewer";
+import { CancelDeploy } from "./CancelDeploy";
 import { AnalyticsTab, SpeedTab, UploadsPanel, UsageTab, type UploadRow } from "./DataTabs";
 import { ActivityTab } from "./ActivityTab";
 import { BranchPreviewsPanel } from "./BranchPreviews";
@@ -467,8 +468,10 @@ function Deployments({ data, reload, selected, onSelect, pendingRollback, rollba
                     {r.canary && <span className="hosting-pill py-0 text-[12px]">{r.canary.state === "running" ? `gradual · ${r.canary.percent}%` : r.canary.state === "rolled_back" ? "gradual · rolled back" : "gradual"}</span>}<ReleaseHealthPill health={health[r.id]} /></span>
                   {r.commit?.title && <span className="hosting-commit-title mt-1 block text-sm text-zinc-200" title={r.commit.title}>{r.commit.title}</span>}
                   <span className="mt-1 block text-xs text-zinc-400">{canaryIds.has(r.id) ? "Rolling out gradually beside the live version" : r.canary?.state === "rolled_back" ? "Rolled back during its gradual rollout" : replaced ? "Ran, then replaced by a newer deploy" : (ROLLOUT_LABEL[r.status] ?? r.status)} · {timeAgo(r.createdAt)}{r.triggeredBy ? ` · ${r.triggeredBy}` : ""}{durationLabel(r.startedAt ?? r.createdAt, r.finishedAt) ? ` · took ${durationLabel(r.startedAt ?? r.createdAt, r.finishedAt)}` : ""}</span>
+                  {r.status === "cancelled" && r.reason && <span className="mt-1 block text-xs text-zinc-400">{r.reason}</span>}
                   {(r.status === "failed" || r.canary?.state === "rolled_back") && (r.failure?.title ?? r.reason) && <span className="mt-1 block text-xs text-red-200">{r.failure?.title ?? r.reason}</span>}
                 </button>
+                {IN_PROGRESS.has(r.status) && <CancelDeploy key={`cancel-${r.id}`} appId={data.app.id} rolloutId={r.id} step={r.status} onDone={reload} />}
                 {canRollback && !(pendingRollback?.at === "list" && pendingRollback.release.id === r.id) && <button type="button" disabled={busy} className="hosting-btn mt-2 text-xs" onClick={() => onAskRollback({ release: r, at: "list" })}>Roll back to this</button>}
                 {canRollback && pendingRollback?.at === "list" && pendingRollback.release.id === r.id && <RollbackConfirm appId={data.app.id} to={r} from={envCurrent ?? null} envName={envName(r.environmentId)} busy={busy} error={rollbackError} onConfirm={(restore) => onRollback(r, restore)} onCancel={() => onAskRollback(null)} />}
               </div>
@@ -509,7 +512,7 @@ function Deployments({ data, reload, selected, onSelect, pendingRollback, rollba
     </>
   );
 }
-const ROLLOUT_LABEL: Record<string, string> = { pending: "Queued", building: "Building", pulling: "Downloading image", starting: "Starting and checking health", healthy: "Live", failed: "Failed; the previous version kept serving", superseded: "Replaced by a newer deploy", removed: "Removed" };
+const ROLLOUT_LABEL: Record<string, string> = { pending: "Queued", building: "Building", pulling: "Downloading image", starting: "Starting and checking health", healthy: "Live", failed: "Failed; the previous version kept serving", superseded: "Replaced by a newer deploy", removed: "Removed", cancelled: "Cancelled before it went live; the previous version kept serving" };
 
 function Previews({ data, selected, onSelect, ops, act, busy }: { data: Detail; selected: string | null; onSelect: (id: string | null) => void; ops: Ops | null; act: OpsAction; busy: boolean }) {
   const uploads = data.uploads ?? [];

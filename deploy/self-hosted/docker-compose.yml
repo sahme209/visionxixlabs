@@ -4,6 +4,9 @@
 #   cp .env.example .env   # then fill it in
 #   docker compose up -d --build
 # The app listens on http://localhost:3000 (put your own TLS reverse proxy in front for real use).
+# Every `up` takes a verified backup first (backup.sh, volume v19-backups) and migrate.mjs refuses to
+# change the database without it, refuses downgrades, and refuses migrations that would break the
+# running app (see README.md, "Upgrades"). Air-gapped: add -f docker-compose.airgap.yml.
 name: v19
 services:
   db:
@@ -23,8 +26,46 @@ services:
       timeout: 5s
       retries: 30
 
+  # A verified backup before every start (so before every upgrade). Kept: the newest V19_BACKUP_KEEP.
+  backup:
+    image: postgres:17.6-bookworm
+    network_mode: service:db
+    environment:
+      DATABASE_URL: postgresql://v19:${POSTGRES_PASSWORD}@127.0.0.1:5432/v19
+      V19_BACKUP_DIR: /backups
+      V19_BACKUP_KEEP: ${V19_BACKUP_KEEP:-14}
+    volumes:
+      - v19-backups:/backups
+      - ./backup.sh:/scripts/backup.sh:ro
+      - ./restore.sh:/scripts/restore.sh:ro
+    command: ["sh", "/scripts/backup.sh"]
+    depends_on:
+      db:
+        condition: service_healthy
+    security_opt: ["no-new-privileges:true"]
+    restart: "no"
+
+  # Backups while running, every V19_BACKUP_INTERVAL_HOURS (default 24).
+  backups:
+    image: postgres:17.6-bookworm
+    network_mode: service:db
+    environment:
+      DATABASE_URL: postgresql://v19:${POSTGRES_PASSWORD}@127.0.0.1:5432/v19
+      V19_BACKUP_DIR: /backups
+      V19_BACKUP_KEEP: ${V19_BACKUP_KEEP:-14}
+      INTERVAL_HOURS: ${V19_BACKUP_INTERVAL_HOURS:-24}
+    volumes:
+      - v19-backups:/backups
+      - ./backup.sh:/scripts/backup.sh:ro
+    command: ["sh", "-c", "while sleep $$((INTERVAL_HOURS * 3600)); do sh /scripts/backup.sh || echo 'backup failed'; done"]
+    depends_on:
+      app:
+        condition: service_started
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
   migrate:
-    image: v19-self-hosted:local
+    image: ${V19_IMAGE:-v19-self-hosted:local}
     build:
       context: ../..
       dockerfile: deploy/self-hosted/Dockerfile
@@ -32,14 +73,23 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: postgresql://v19:${POSTGRES_PASSWORD}@127.0.0.1:5432/v19
+      V19_BACKUP_DIR: /backups
+      V19_UPGRADE_MODE: ${V19_UPGRADE_MODE:-rolling}
+      V19_ALLOW_BREAKING_MIGRATIONS: ${V19_ALLOW_BREAKING_MIGRATIONS:-}
+    volumes:
+      - v19-backups:/backups:ro
     command: ["node", "deploy/self-hosted/migrate.mjs"]
     depends_on:
-      db:
-        condition: service_healthy
+      backup:
+        condition: service_completed_successfully
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    read_only: true
+    tmpfs: ["/tmp"]
     restart: "no"
 
   app:
-    image: v19-self-hosted:local
+    image: ${V19_IMAGE:-v19-self-hosted:local}
     network_mode: service:db
     env_file: .env
     environment:
@@ -47,6 +97,34 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/self-hosted/health?probe=ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    read_only: true
+    tmpfs: ["/tmp", "/app/.next/cache:uid=10019,gid=10019,mode=0700"]
+    restart: unless-stopped
+
+  # Scheduled jobs (the same list the hosted service runs). One runner per installation.
+  cron:
+    image: ${V19_IMAGE:-v19-self-hosted:local}
+    network_mode: service:db
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://v19:${POSTGRES_PASSWORD}@127.0.0.1:5432/v19
+      V19_CRON_ENABLED: "true"
+    command: ["node", "deploy/self-hosted/cron.mjs"]
+    depends_on:
+      app:
+        condition: service_healthy
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    read_only: true
+    tmpfs: ["/tmp"]
     restart: unless-stopped
 
   # Optional local AI for offline use: docker compose --profile local-ai up -d
@@ -61,4 +139,5 @@ services:
 
 volumes:
   v19-db:
+  v19-backups:
   v19-ollama:

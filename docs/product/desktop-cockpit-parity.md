@@ -32,6 +32,7 @@ The placement list in code is `desktop/src/lib/cockpitParity.ts`. The test `lib/
 | `/control/hosting` Hosting | Cockpit, linked | | Early version; apps on your own servers. V19-run servers (paid add-on, switched off) are offered here |
 | `/control/watch` Watch | Both | Deployments → environment → Release health (V19 Watch line) | Setup of checks, rollback mode and public status pages stays in the cockpit |
 | `/control/checks` Checks | Both | Settings → Checks | |
+| `/control/processes` Deploy processes | Cockpit, linked | | Building the steps a deploy runs, step templates and versions (setup; changes to production need approval) |
 | `/control/runbooks` Runbooks | Both | Runbooks | |
 | `/control/tenants` Tenants | Both | Settings → Tenants | |
 | `/control/ai-agents` AI & Agents | Both | Settings → Agents, Models and AI calls | The AI call log is in both: cockpit AI & Agents → AI call log (`/control/ai-agents/calls`) |

@@ -150,6 +150,17 @@ spctl --assess --type open --context context:primary-signature --verbose V19_<ve
         <p>The <Link href="/trust#security-review">Trust page</Link> has answers to common vendor security questionnaire topics (SIG Lite and CAIQ style), the data-flow diagram, the subprocessor list and current limits, including that V19 holds no SOC 2 or ISO 27001 certification yet. Download the answers as a spreadsheet for your vendor-risk tool, and report vulnerabilities through <a href="/.well-known/security.txt">security.txt</a>.</p>
       </DocSection>
 
+      <DocSection id="self-hosted" title="Run V19 on your own servers" kicker="09">
+        <p>The V19 service itself (web app, API, scheduled jobs) can run inside your network, with your own PostgreSQL 15 or later. Two packages, both in the repository under <code>deploy/</code>: a Docker Compose kit for one server and a Helm chart for Kubernetes. Point the desktop app at it with the <code>serverUrl</code> setting above.</p>
+        <ul>
+          <li><strong>Upgrades without downtime.</strong> The Helm chart runs at least two copies behind a disruption budget; a new version starts only once its own migrations are applied, and the old one keeps serving meanwhile. Before any migration V19 takes a backup and checks it (SHA-256, age, the exact database state), and it refuses a migration that would break the version still running (a dropped or renamed column, a new required column), naming the statement. Such a release goes through a short planned maintenance window instead. A database from a newer version is never downgraded.</li>
+          <li><strong>Backups you can restore.</strong> A nightly <code>pg_dump</code> backup with a manifest (checksum, size, schema state), kept 14 by default, plus the one before each upgrade. Restoring checks the checksum, refuses a database that already has tables and restores in one transaction, immutable audit history guards included. Keep your managed database&apos;s own point-in-time recovery on as well.</li>
+          <li><strong>Air-gapped.</strong> <code>airgap/bundle.sh</code> packs every image, the compose kit and the chart into one file with checksums; <code>load.sh</code> checks it on the other side and loads or pushes the images to your registry. With <code>V19_EGRESS=locked</code> the server refuses every outgoing call except loopback, cluster services and hosts you list; the chart&apos;s NetworkPolicy and the compose overlay&apos;s internal network enforce the same at the network. Connectors to outside services and cloud AI stop working there by design; local AI through your own model server keeps working.</li>
+          <li><strong>Locked down.</strong> Non-root with a fixed user, read-only root filesystem, no Linux capabilities, no service-account token. Health at <code>/api/self-hosted/health</code>.</li>
+        </ul>
+        <p>What is tested: the upgrade checks, backup and restore run against a real PostgreSQL 17 in our test suite and CI, and CI installs the chart on a Kubernetes cluster and upgrades it while requests keep flowing. Database high availability comes from your PostgreSQL (a managed service or an operator); the bundled database is for trials only.</p>
+      </DocSection>
+
       <DocFooterNav />
       <DocFeedback />
     </>

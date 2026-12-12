@@ -473,12 +473,14 @@ public struct VisionXIXLabs {
 
     /// POST /api/v1/checks/results — report one deployment check run from CI as evidence.
     /// Required scope: `checks:report`. Idempotent on `idempotencyKey`.
-    public func reportCheckResult(checkKey: String, checkVersion: Int, stage: String, status: String, idempotencyKey: String, durationMs: Int? = nil, runUrl: String? = nil, monthlyCostUsd: Double? = nil, findings: (critical: Int, high: Int)? = nil, coverageLinePercent: Double? = nil) async throws -> CheckResultResponse {
+    public func reportCheckResult(checkKey: String, checkVersion: Int, stage: String, status: String, idempotencyKey: String, durationMs: Int? = nil, runUrl: String? = nil, monthlyCostUsd: Double? = nil, findings: (critical: Int, high: Int)? = nil, sarif: [String: Any]? = nil, coverageLinePercent: Double? = nil) async throws -> CheckResultResponse {
         var body: [String: Any] = ["checkKey": checkKey, "checkVersion": checkVersion, "stage": stage, "status": status, "idempotencyKey": idempotencyKey]
         if let durationMs { body["durationMs"] = durationMs }
         if let runUrl { body["runUrl"] = runUrl }
         if let monthlyCostUsd { body["monthlyCostUsd"] = monthlyCostUsd }
         if let findings { body["findings"] = ["critical": findings.critical, "high": findings.high] }
+        // Security scan checks only, instead of findings: the scanner's SARIF 2.1.0 log. V19 reads the findings itself.
+        if let sarif { body["sarif"] = sarif }
         if let coverageLinePercent { body["coverage"] = ["linePercent": coverageLinePercent] }
         return try await post("/api/v1/checks/results", body: body)
     }
@@ -692,6 +694,13 @@ public struct VisionXIXLabs {
         if let from { body["from"] = from }
         if let changeTicket { body["changeTicket"] = changeTicket }
         return try await post("/api/v1/hosting/apps/\(app)/releases", body: body, extraHeaders: ["Idempotency-Key": idempotencyKey])
+    }
+
+    /// POST /api/v1/hosting/apps/{app}/releases/{id}/cancel — cancel a release still in progress (queued, building, downloading its image or starting). The version serving now keeps serving; a build already running finishes first and nothing it built starts. Never starts, approves or rolls back anything. Scope: `deploy:request` (explicit).
+    public func cancelHostingRelease(app: String, releaseId: String, note: String? = nil) async throws -> HostingReleaseCancelResponse {
+        var body: [String: Any] = [:]
+        if let note { body["note"] = note }
+        return try await post("/api/v1/hosting/apps/\(app)/releases/\(releaseId)/cancel", body: body)
     }
 
     /// POST /api/v1/hosting/apps/{app}/releases — redeploy the branch live in `environment` (or `ref`), e.g. so changed variables apply. Same rules as `promoteHostingRelease`. Scope: `deploy:request` (explicit).
@@ -1429,6 +1438,16 @@ public struct HostingVariableChangeResponse: Decodable {
     public struct Place: Decodable { public let id: String; public let name: String; public let slug: String }
     public struct Preview: Decodable { public let branch: String? }
     public struct Payload: Decodable { public let app: Place; public let key: String; public let environment: Place?; public let preview: Preview?; public let change: String; public let message: String }
+    public let ok: Bool
+    public let data: Payload
+}
+
+public struct HostingReleaseCancelResponse: Decodable {
+    public struct Payload: Decodable {
+        public let releaseId: String
+        public let state: String
+        public let effect: String
+    }
     public let ok: Bool
     public let data: Payload
 }

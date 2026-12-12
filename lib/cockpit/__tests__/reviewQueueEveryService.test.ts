@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { reviewCountsByHref, reviewQueueItems } from "../reviewQueueItems";
+import { reviewCountsByHref, reviewQueueItems, SECURITY_ALERTS_HREF } from "../reviewQueueItems";
 
 describe("the bell lists what every V19 service is waiting on", () => {
   it("adds settings changes, access requests, change tickets and batch flow changes beside deploys", () => {
@@ -12,5 +12,22 @@ describe("the bell lists what every V19 service is waiting on", () => {
   });
   it("leaves out a queue that could not be read rather than showing 0", () => {
     expect(reviewQueueItems({ deployApprovals: 1, batchChanges: undefined }).map((i) => i.key)).toEqual(["deployApprovals"]);
+  });
+});
+
+describe("unchecked security alerts in the bell", () => {
+  it("lists them right after production changes nobody approved, with how many are high", () => {
+    const items = reviewQueueItems({ unexplainedChanges: 1, securityAlerts: 3, securityAlertsHigh: 2, deployApprovals: 1 });
+    expect(items.map((i) => i.key)).toEqual(["unexplainedChanges", "securityAlerts", "deployApprovals"]);
+    const row = items.find((i) => i.key === "securityAlerts")!;
+    expect(row.label).toBe("3 security alerts to check, 2 high");
+    expect(row.href).toBe(SECURITY_ALERTS_HREF);
+  });
+  it("says one alert in the singular and leaves out the high part when none are high", () => {
+    expect(reviewQueueItems({ securityAlerts: 1, securityAlertsHigh: 0 })[0].label).toBe("1 security alert to check");
+  });
+  it("shows nothing when the count is unknown or zero, and never lists the high count as its own row", () => {
+    expect(reviewQueueItems({ securityAlerts: undefined, securityAlertsHigh: 2 })).toEqual([]);
+    expect(reviewQueueItems({ securityAlerts: 0, securityAlertsHigh: 0 })).toEqual([]);
   });
 });

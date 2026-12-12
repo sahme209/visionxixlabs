@@ -1295,6 +1295,30 @@ class HostDeployPackTests(unittest.TestCase):
         self.assertEqual(done.exception.code, vxl_cli.EXIT_OK)
         self.assertIn("Deploying main to Staging.", out.getvalue())
 
+    def test_host_cancel_sends_note_and_refusal_exits_3(self) -> None:
+        calls: List[Any] = []
+
+        class FakeClient:
+            def cancel_hosting_release(self, app: str, release_id: str, note: Any = None) -> Dict[str, Any]:
+                calls.append((app, release_id, note))
+                if release_id == "rel_done":
+                    raise VXLApiError(409, "not_in_progress", "refused", server_message="That release already finished, so there is nothing to cancel.")
+                return {"ok": True, "data": {"releaseId": release_id, "state": "cancelled", "effect": "It stops before its next step."}}
+
+        parse = vxl_cli.build_parser().parse_args
+        out = StringIO()
+        with patch.object(vxl_cli, "make_client", return_value=FakeClient()), patch.object(vxl_cli, "_color_enabled", return_value=False), patch("sys.stdout", out):
+            vxl_cli.dispatch(parse(["host", "cancel", "web", "rel_1", "--note", "  wrong branch "]))
+        self.assertEqual(calls[-1], ("web", "rel_1", "wrong branch"))
+        self.assertIn("Cancelled rel_1. The previous version keeps serving.", out.getvalue())
+        self.assertIn("It stops before its next step.", out.getvalue())
+        err = StringIO()
+        with patch.object(vxl_cli, "make_client", return_value=FakeClient()), patch("sys.stderr", err), patch("sys.stdout", StringIO()), self.assertRaises(SystemExit) as refused:
+            vxl_cli.dispatch(parse(["host", "cancel", "web", "rel_done"]))
+        self.assertEqual(refused.exception.code, vxl_cli.EXIT_API_ERROR)
+        self.assertEqual(calls[-1], ("web", "rel_done", None))
+        self.assertIn("nothing to cancel", err.getvalue())
+
     def test_host_domains_prints_records_and_waits_until_ready(self) -> None:
         def page(step: str) -> Dict[str, Any]:
             dom = {"domain": "app.acme.test", "kind": "custom", "step": step, "zone": "acme.test", "partner": None,

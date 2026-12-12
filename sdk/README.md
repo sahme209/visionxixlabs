@@ -932,6 +932,31 @@ required). V19 applies the check's own limits and records `failed` with
 sent. Without `findings`, the reported status stands. `findings` is refused for
 other check kinds.
 
+Instead of counts, a security scan can send the scanner's own report as `sarif`
+(a SARIF 2.1.0 log, up to 4 MB: Trivy, Semgrep, CodeQL, Snyk, Checkov, gosec and
+most others write one). V19 reads every finding itself: severity from the rule's
+`security-severity` (CVSS: 9.0+ critical, 7.0+ high) or else the result's level
+(`error` high, `warning` medium, `note` low), skips results that aren't failures
+and suppressions the tool accepted, and gives each finding a 16-character
+fingerprint that stays the same when lines move. It keeps rule, file, line and
+fingerprint, never code snippets. Two check settings work only with SARIF:
+`newOnly: true` counts only findings the latest passing result of this check for
+a different release didn't have (with nothing to compare, every finding counts
+and the response says `noBaseline: true`), and `allowed` lists findings let
+through until a date, one per line as `<fingerprint> <YYYY-MM-DD> <reason>`; from
+the next day (UTC) the finding counts again, and an allowed finding never becomes
+part of the `newOnly` baseline. A report with more than 5,000 findings is read up
+to 5,000 and recorded as `error` (`sarif_truncated`) unless it is already over
+the limits. The response adds `sarif` with a one-line `summary`, the counted
+findings by severity and the first 50 findings. Sending `sarif` and `findings`
+together is refused.
+
+```bash
+jq -n --slurpfile s trivy.sarif '{checkKey:"trivy",checkVersion:1,stage:"validate",status:"passed",releaseRef:env.GITHUB_SHA,idempotencyKey:("trivy-"+env.GITHUB_RUN_ID),sarif:$s[0]}' \
+  | curl -fsS -X POST -H "Authorization: Bearer $VXL_API_KEY" -H 'Content-Type: application/json' --data-binary @- \
+  https://visionxixlabs.com/api/v1/checks/results
+```
+
 For a **code coverage** check, add `coverage` with the percentages your test
 runner measured: `{ "linePercent": 84.2, "branchPercent": 71 }` (line coverage
 is required). V19 applies the check's own rules and records `failed` with
@@ -1031,7 +1056,7 @@ vxl host logs web --requests --errors           # only requests answered 5xx
 | `GET /api/v1/hosting/apps/{app}/releases/{id}` | — | `{ ok, data: { app, release: { …, url, health, changes: { verdict, sentence, added, removed, files, compareUrl }, failure: { title, detail, evidence } } } }` |
 | `GET /api/v1/hosting/apps/{app}/logs` | `kind` runtime \| requests, `environment` (or `previews`), `level` error \| warn, `status` 5xx \| 4xx \| slow, `find`, `lines` 1–200 (100), `after` | `{ ok, data: { app, kind, lines: [...], cursor, more } }` |
 
-`state` is `live`, `rolling_out`, `building`, `failed`, `replaced` or `removed`. Logs come oldest first; pass the
+`state` is `live`, `rolling_out`, `building`, `failed`, `replaced`, `removed` or `cancelled`. Logs come oldest first; pass the
 answer's `cursor` as `after` to get only the lines V19 stored since. That follows the line's own number, not its
 time, so a minute that reaches V19 late still shows. Without `after` you get the newest lines of the last 24 hours
 (lines are kept 3 days). `changes.verdict` `not_known` means GitHub couldn't be asked, never "nothing changed".
@@ -1193,6 +1218,22 @@ Refusals: `404 environment_not_found` / `source_environment_not_found`, `409 not
 `change_ticket_required`. Each carries `message`, one sentence that says what to do next. Send the same Idempotency-Key
 again to pick up the deploy once approved. SDKs: `promoteHostingRelease` / `redeployHostingApp` (TypeScript, Swift),
 `promote_hosting_release` / `redeploy_hosting_app` (Python), `PromoteHostingRelease` / `RedeployHostingApp` (Go).
+
+### Cancel a release in progress
+
+`vxl host cancel <app> <release> [--note "wrong branch"]` cancels a release that is still queued, building,
+downloading its image or starting. The version serving now keeps serving. The server stops the release at its next
+step: a build already running finishes first, and nothing it built starts. Servers need agent 0.21.0; an older agent
+finishes the release and then puts the serving version back. Cancelling never starts, approves or rolls back anything.
+
+| Method & path | Body | Response |
+|---|---|---|
+| `POST /api/v1/hosting/apps/{app}/releases/{id}/cancel` | `{ note? }` (up to 200 characters) | `{ ok, data: { releaseId, state: "cancelled", effect } }` |
+
+Scope `deploy:request` (explicit), owned by a member who can deploy; audited as `hosting.deploy_cancelled` with the key's
+owner. Refusals: `404 app_not_found` / `release_not_found`, `409 not_in_progress` (it already finished) and
+`rollout_changed` (it moved on while you asked). SDKs: `cancelHostingRelease` (TypeScript, Swift),
+`cancel_hosting_release` (Python), `CancelHostingRelease` (Go).
 
 ## Webhook signature verification
 

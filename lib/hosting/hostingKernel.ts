@@ -14,12 +14,12 @@ export const MAX_LOG_TAIL_CHARS = 8000;
 export const MAX_DOMAINS = 5;
 
 export type ServerStatus = "pending" | "active" | "revoked";
-export type RolloutStatus = "pending" | "building" | "pulling" | "starting" | "healthy" | "failed" | "superseded" | "removed";
-export const ROLLOUT_STATUSES: readonly RolloutStatus[] = ["pending", "building", "pulling", "starting", "healthy", "failed", "superseded", "removed"];
+export type RolloutStatus = "pending" | "building" | "pulling" | "starting" | "healthy" | "failed" | "superseded" | "removed" | "cancelled";
+export const ROLLOUT_STATUSES: readonly RolloutStatus[] = ["pending", "building", "pulling", "starting", "healthy", "failed", "superseded", "removed", "cancelled"];
 /** Statuses an agent may report. "pending", "superseded" and "removed" are V19's own. */
 export type ReportedStatus = "building" | "pulling" | "starting" | "healthy" | "failed";
 const REPORTABLE: readonly ReportedStatus[] = ["building", "pulling", "starting", "healthy", "failed"];
-export const TERMINAL: readonly RolloutStatus[] = ["healthy", "failed", "superseded", "removed"];
+export const TERMINAL: readonly RolloutStatus[] = ["healthy", "failed", "superseded", "removed", "cancelled"];
 
 export function newEnrollmentToken(): string { return `v19he_${randomBytes(24).toString("base64url")}`; }
 export function newServerCredential(): string { return `v19hs_${randomBytes(32).toString("base64url")}`; }
@@ -126,7 +126,7 @@ export function parseAgentReport(raw: unknown): { ok: true; facts: ServerFacts |
 /** Rollouts only move forward; a finished rollout never changes again. */
 export function canMove(from: RolloutStatus, to: RolloutStatus): boolean {
   if (TERMINAL.includes(from)) return false;
-  const order: Record<RolloutStatus, number> = { pending: 0, building: 1, pulling: 2, starting: 3, healthy: 4, failed: 4, superseded: 4, removed: 4 };
+  const order: Record<RolloutStatus, number> = { pending: 0, building: 1, pulling: 2, starting: 3, healthy: 4, failed: 4, superseded: 4, removed: 4, cancelled: 4 };
   return order[to] > order[from] || (to === from && !TERMINAL.includes(to));
 }
 
@@ -152,7 +152,7 @@ export function isStalledRollout(rollout: { status: string; updatedAt: Date }, s
 export function executionOutcome(status: RolloutStatus): { status: "queued" | "in_progress" | "completed"; conclusion: "success" | "failure" | "cancelled" | null } {
   if (status === "healthy") return { status: "completed", conclusion: "success" };
   if (status === "failed") return { status: "completed", conclusion: "failure" };
-  if (status === "superseded" || status === "removed") return { status: "completed", conclusion: "cancelled" };
+  if (status === "superseded" || status === "removed" || status === "cancelled") return { status: "completed", conclusion: "cancelled" };
   if (status === "pending") return { status: "queued", conclusion: null };
   return { status: "in_progress", conclusion: null };
 }
