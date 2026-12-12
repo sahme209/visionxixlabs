@@ -169,3 +169,7 @@ refused time comes back with why and up to three clear times. A good time comes 
 (`desktop/src/components/DeploySlotOfferCard.tsx`) and only the person's press on Book it books the slot,
 through the calendar's own route, where it is checked again under the environment's lock. The Agent can't
 book, move or cancel a slot by itself. Offered in every chat, never in routine, goal or helper runs.
+
+## Planned and what happened in the release evidence pack (December 12)
+
+The release evidence pack (still `v3`) gains `deploySlots`: each successful deployment of the commit with the booked slot it went out in, matched by the calendar's own `reconcile` (on time, late with minutes, or without a slot), whether the environment needs a slot now, and whether it was a rollback. `summary.deploySlots` counts them, `VERIFY.md` has one line and the zip has `deploy-slots.csv`. A deployment without a slot to an environment that needs one is a gap (a rollback or an emergency bypass, which the slot rule never holds). Only this commit's V19 deployments are matched, so a slot another commit used can still show here. Reading the calendar is not best-effort: the export fails rather than sign a wrong "without a slot". Absent from older packs. Code: `lib/deployCalendar/slotEvidence.ts` (pure), `slotsForEvidence` in `calendarStore.ts`.

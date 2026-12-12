@@ -5,6 +5,7 @@
 import { PassThrough } from "node:stream";
 import { ZipArchive } from "archiver";
 import { EVIDENCE_DIGEST_COVERS, evidenceBody, type ReleaseEvidencePack } from "./releaseEvidencePack";
+import { slotEvidenceLine } from "@/lib/deployCalendar/slotEvidence";
 import { latestComparisons, metricComparisonLine, watchActionText, watchVerificationLine } from "./watchVerification";
 
 /** A file added to the zip beside the pack (a preview picture). `name` is the path named in the pack. */
@@ -43,6 +44,7 @@ export function verifyMarkdown(pack: ReleaseEvidencePack, digest: string, signat
     `- What each change touched when its approval was decided (V19 Reach): ${s.reachRecords ?? 0}`,
     `- Production guard decisions on guarded production environments (let through, fixes, held): ${s.guardChecks ?? 0}`,
     ...(pack.watchVerification ? [`- V19 Watch metric and log comparisons with the release before: ${watchVerificationLine(pack.watchVerification)}`] : []),
+    ...(pack.deploySlots ? [`- Planned vs what happened (deploy calendar): ${slotEvidenceLine(pack.deploySlots)}`] : []),
     `- Audit events: ${s.auditEvents}`,
     `- Digest (sha256): ${digest}`,
     `- Signature: ${signature ? `RS256, key ${signature.keyId}, public keys at ${signature.jwksUri}` : "not signed"}`,
@@ -64,7 +66,7 @@ export function verifyMarkdown(pack: ReleaseEvidencePack, digest: string, signat
     "## Files",
     "",
     "- evidence.json: the complete pack (the signed record).",
-    "- timeline.csv, approvals.csv, checks.csv, artifacts.csv, previews.csv, reach.csv, guard.csv, v19-services.csv, metric-checks.csv, watch-actions.csv: the same records for spreadsheets. They are views of evidence.json and are not separately signed.",
+    "- timeline.csv, approvals.csv, checks.csv, artifacts.csv, previews.csv, reach.csv, guard.csv, v19-services.csv, metric-checks.csv, watch-actions.csv, deploy-slots.csv: the same records for spreadsheets. They are views of evidence.json and are not separately signed.",
     s.previewPictures > 0 ? `- previews/: ${inZip} of the ${s.previewPictures} pictures kept with those looks${inZip < s.previewPictures ? " (the rest are listed in evidence.json with their SHA-256 and can be opened in V19)" : ""}. Each file's SHA-256 is in evidence.json.` : "",
     signature ? "- signature.jws: V19's signature over the digest (also inside evidence.json)." : "",
     "- verify-evidence.mjs: the offline verifier.",
@@ -142,6 +144,7 @@ export function packCsvFiles(pack: ReleaseEvidencePack): Record<string, string> 
     "guard.csv": toCsv(["at", "environment", "outcome", "by", "soakMinutes", "reason", "refusal", "rules"], (pack.productionGuard ?? []).map((g) => ({ ...g, rules: g.rules.map((r) => `${r.rule}: ${r.status}`).join("; ") }))),
     "metric-checks.csv": toCsv(["at", "environment", "service", "check", "subject", "deployment", "canaryRollout", "provider", "query", "direction", "currentFrom", "currentTo", "baselineFrom", "baselineTo", "current", "baseline", "changePercent", "verdict", "reason"], (pack.watchVerification?.comparisons ?? []).map((c) => ({ ...c, currentFrom: c.currentWindow?.from, currentTo: c.currentWindow?.to, baselineFrom: c.baselineWindow?.from, baselineTo: c.baselineWindow?.to }))),
     "watch-actions.csv": toCsv(["at", "environment", "service", "deployment", "action", "outcome", "rollbackDeployment", "detail"], (pack.watchVerification?.actions ?? []) as unknown as Array<Record<string, unknown>>),
+    "deploy-slots.csv": toCsv(["sentAt", "deploymentId", "environment", "outcome", "lateByMinutes", "slotRequired", "rollback", "slotId", "slotTitle", "slotStartsAt", "slotEndsAt", "slotBookedBy"], (pack.deploySlots ?? []) as unknown as Array<Record<string, unknown>>),
     "v19-services.csv": toCsv(["service", "state", "line"], (pack.v19Services?.lines ?? []).map((l) => ({ service: l.name, state: l.state, line: l.line }))),
     "reach.csv": toCsv(["recordedAt", "approvalId", "by", "decision", "seen", "environment", "apps", "customers", "secrets", "flags", "codeAreas", "kubernetes", "dependencies", "workflows", "dockerfiles", "terraform", "lastTimes", "lastTimesWentWrong", "digest"], (pack.reach ?? []).map((r) => ({ ...r, kubernetes: r.kubernetes ?? "", dependencies: r.dependencies ?? "", workflows: r.workflows ?? "", dockerfiles: r.dockerfiles ?? "", terraform: r.terraform ?? "", apps: r.apps.join("; "), customers: r.customers.join("; "), secrets: r.secrets.join("; "), flags: r.flags.join("; "), codeAreas: r.codeAreas.join("; ") }))),
   };

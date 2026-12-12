@@ -13,6 +13,8 @@ import { listPreviewVisitsForCommit, readPreviewScreenshot } from "@/lib/preview
 import { listReachForEvidence } from "@/lib/reach/reachStore";
 import { readReleaseServices } from "./releaseServicesRead";
 import { readWatchVerification } from "./watchVerificationRead";
+import { slotsForEvidence } from "@/lib/deployCalendar/calendarStore";
+import { slotEvidence } from "@/lib/deployCalendar/slotEvidence";
 
 export const EVIDENCE_REPO = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
 export const EVIDENCE_SHA = /^[0-9a-fA-F]{40}$/;
@@ -61,6 +63,13 @@ export async function assembleReleaseEvidence(organizationId: string, repository
     readReleaseServices(organizationId, repositoryFullName, [...new Set([commitSha, commit])], executions, (id) => envById.get(id)?.name ?? (id || "an environment"), (id) => emailOf(id) ?? id),
     readWatchVerification(organizationId, [...new Set([commitSha, commit])], executions, (id) => envById.get(id)?.name ?? (id || "an environment")),
   ]);
+  // Planned vs what happened. Not caught: an unreadable calendar would otherwise read as "no slot" in the signed pack.
+  const sent = executions.map((e) => e.createdAt.getTime());
+  const calendar = executions.length ? await slotsForEvidence(organizationId, [...new Set(executions.map((e) => e.environmentId))], new Date(Math.min(...sent)), new Date(Math.max(...sent))) : null;
+  const deploySlots = calendar ? slotEvidence({
+    deployments: executions.map((e) => ({ id: e.id, environmentId: e.environmentId, environment: envById.get(e.environmentId)?.name ?? e.environmentId, createdAt: e.createdAt.toISOString(), status: e.status, conclusion: e.conclusion, repositoryFullName, rollbackOf: e.rollbackOfExecutionId })),
+    slots: calendar.slots, slotRequiredEnvironmentIds: calendar.slotRequired, now,
+  }) : undefined;
   const { digest, pack } = buildReleaseEvidencePack({
     organizationId, repositoryFullName, commitSha, generatedAt: now.toISOString(),
     auditIntegrity: {
@@ -91,6 +100,7 @@ export async function assembleReleaseEvidence(organizationId: string, repository
     }),
     v19Services,
     watchVerification,
+    ...(deploySlots ? { deploySlots } : {}),
     previewVisits: previewVisits.map((v) => ({
       id: v.id, actor: v.actor, by: v.byEmail ?? v.byName, host: v.host, approvalId: v.approvalId, startedAt: v.startedAt, endedAt: v.endedAt, seconds: v.seconds,
       liveCommitSha: v.liveCommitSha, buildMatch: v.match, buildChanged: v.buildChanged, pages: v.pages, refused: v.refused, answeredStatus: v.probe ? v.probe.status : null,

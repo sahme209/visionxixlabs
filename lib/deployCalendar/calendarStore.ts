@@ -560,3 +560,17 @@ export async function runSlotGate(input: { organizationId: string; environmentId
 }
 
 export { targetRepository as gatewayTargetRepository };
+
+/**
+ * Booked and cancelled slots on these environments that could match deploys sent between `from` and `to`, and which
+ * environments need a slot now, for the release evidence pack. Not caught: an unreadable calendar must not read as
+ * "deployed without a slot" inside a signed pack.
+ */
+export async function slotsForEvidence(organizationId: string, environmentIds: readonly string[], from: Date, to: Date): Promise<{ slots: CalendarSlot[]; slotRequired: Set<string> }> {
+  if (!environmentIds.length) return { slots: [], slotRequired: new Set() };
+  const [rows, envs] = await Promise.all([
+    prisma.deploySlot.findMany({ where: { organizationId, environmentId: { in: [...environmentIds] }, startsAt: { lte: new Date(to.getTime() + 15 * 60_000) }, endsAt: { gte: new Date(from.getTime() - 2 * 60 * 60_000) } }, orderBy: { startsAt: "asc" }, take: 1000, select: SLOT_SELECT }),
+    prisma.environment.findMany({ where: { organizationId, id: { in: [...environmentIds] } }, select: { id: true, tags: true } }),
+  ]);
+  return { slots: rows.map(toSlot), slotRequired: new Set(envs.filter((e) => slotGateEnabled(e.tags)).map((e) => e.id)) };
+}
