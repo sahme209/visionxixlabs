@@ -8279,6 +8279,11 @@ model ReleaseSecret {
   rotateEveryDays Int?
   lastReminderAt  DateTime?
   description     String    @default("")
+  /// A person marked the value as leaked: versions up to this one are exposed and can't be restored. Null = not marked.
+  leakedVersion   Int?
+  leakedAt        DateTime?
+  leakedByUserId  String?
+  leakedNote      String    @default("")
 
   @@unique([organizationId, name, environmentId], map: "ReleaseSecret_scope_key")
   @@index([organizationId], map: "ReleaseSecret_org_idx")
