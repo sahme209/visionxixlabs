@@ -4,18 +4,20 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { MetricChecks, type MetricCheck } from "./MetricChecks";
 import { FAILURE_LABEL, nextAction, releaseRowVerdict, ROLLBACK_MODE_LABEL, TRIGGER_OUTCOME_LABEL, urgencyRank, VERDICT_LABEL, type CheckFailure, type RollbackMode, type TriggerOutcome, type WatchVerdict } from "@/lib/watch/watchKernel";
+import { durationWords } from "@/lib/watch/watchOutages";
+import { MuteControl, WatchAlerts, type AlertsView, type Outage } from "./WatchAlerts";
 
-type Check = { id: string; name: string; url: string; method: string; expectStatusMin: number; expectStatusMax: number; mustContain: string | null; timeoutMs: number; intervalMinutes: number; enabled: boolean; lastRunAt: string | null; lastOk: boolean | null; recent: Array<{ at: string; ok: boolean; latencyMs: number | null; failure: string | null; statusCode: number | null }> };
+type Check = { id: string; name: string; url: string; method: string; expectStatusMin: number; expectStatusMax: number; mustContain: string | null; timeoutMs: number; intervalMinutes: number; enabled: boolean; lastRunAt: string | null; lastOk: boolean | null; recent: Array<{ at: string; ok: boolean; latencyMs: number | null; failure: string | null; statusCode: number | null }>; downSince: string | null; uptime30d: { runs: number; failed: number; percent: number | null } | null };
 type ReleaseRow = { executionId: string; commitSha: string | null; liveSince: string | null; runs: number; failed: number; p95Ms: number | null };
 type Service = {
-  id: string; name: string; environmentId: string; environmentName: string; repositoryFullName: string; hostingAppId: string | null; rollbackMode: RollbackMode; windowMinutes: number; rollbackBy: string | null;
+  id: string; name: string; environmentId: string; environmentName: string; repositoryFullName: string; hostingAppId: string | null; rollbackMode: RollbackMode; windowMinutes: number; rollbackBy: string | null; alertsMutedUntil: string | null;
   signal: { verdict: WatchVerdict; reasons: string[]; release: { executionId: string; commitSha: string | null; liveSince: string } | null; probes: { runs: number; failed: number; p95Ms: number | null }; traffic: { requests: number; errors: number; p95Ms: number | null } | null };
   previous: { commitSha: string | null; liveSince: string } | null; currentOutcome: TriggerOutcome | null;
   checks: Check[]; releases: ReleaseRow[]; metricChecks: MetricCheck[] | null;
 };
 type Trigger = { id: string; serviceName: string; executionId: string; action: string; outcome: TriggerOutcome; detail: string | null; reasons: string[]; createdAt: string };
 type Page = { id: string; slug: string; title: string; serviceIds: string[]; published: boolean };
-type Data = { canManage: boolean; services: Service[]; statusPages: Page[]; triggers: Trigger[]; environments: Array<{ id: string; name: string; slug: string }>; hostingApps: Array<{ id: string; name: string; repositoryFullName: string }>; readAt: string };
+type Data = { canManage: boolean; services: Service[]; statusPages: Page[]; triggers: Trigger[]; environments: Array<{ id: string; name: string; slug: string }>; hostingApps: Array<{ id: string; name: string; repositoryFullName: string }>; alerts: AlertsView | null; outages: Outage[] | null; readAt: string };
 
 const TONE: Record<WatchVerdict, string> = { healthy: "text-emerald-300", degraded: "text-zinc-200", failing: "text-rose-300", unknown: "text-zinc-400" };
 const DOT: Record<WatchVerdict, string> = { healthy: "bg-emerald-400", degraded: "bg-zinc-300", failing: "bg-rose-400", unknown: "bg-zinc-500" };
@@ -160,7 +162,8 @@ function CheckRow({ c, s, data, onEdit, onChanged, now }: { c: Check; s: Service
     <li className="grid gap-1 py-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
       <span className="min-w-0">
         <span className="flex items-center gap-2 text-zinc-100"><span aria-hidden className={`h-1.5 w-1.5 rounded-full ${!c.enabled ? "bg-zinc-600" : c.lastOk === null ? "bg-zinc-500" : c.lastOk ? "bg-emerald-400" : "bg-rose-400"}`} />{c.name}<span className="truncate font-mono text-zinc-500">{c.method} {c.url}</span></span>
-        <span className="mt-0.5 block text-zinc-400">{!c.enabled ? "Paused" : c.lastRunAt === null ? "Runs within five minutes" : `${c.lastOk ? "Passed" : "Failed"} ${ago(c.lastRunAt, now)}`} · every {c.intervalMinutes === 60 ? "hour" : `${c.intervalMinutes} min`}
+        <span className="mt-0.5 block text-zinc-400">{!c.enabled ? "Paused" : c.lastRunAt === null ? "Runs within five minutes" : `${c.lastOk ? "Passed" : "Failed"} ${ago(c.lastRunAt, now)}`} · every {c.intervalMinutes === 60 ? "hour" : `${c.intervalMinutes} min`}{c.uptime30d?.percent != null ? ` · ${c.uptime30d.percent}% of ${c.uptime30d.runs} runs passed in 30 days` : ""}
+          {c.enabled && c.downSince && <span className="ml-2 text-rose-300">Down for {durationWords(now - new Date(c.downSince).getTime())}</span>}
           {result && <span role="status" className={result.ok ? "ml-2 text-emerald-300" : "ml-2 text-rose-300"}>{result.text}</span>}</span>
       </span>
       <span className="flex flex-wrap items-center gap-3 text-zinc-400">
@@ -249,6 +252,7 @@ function ServiceCard({ s, data, onChanged, now }: { s: Service; data: Data; onCh
         <div className="mt-3 flex flex-wrap gap-3 text-xs text-zinc-400">
           {!checkForm && s.checks.length > 0 && s.checks.length < 10 && <button type="button" onClick={() => setCheckForm("new")} className="underline">Add check</button>}
           <button type="button" onClick={() => setEditing(true)} className="underline">Settings</button>
+          {s.checks.length > 0 && <MuteControl serviceId={s.id} mutedUntil={s.alertsMutedUntil} onChanged={onChanged} />}
           <button type="button" onClick={async () => { if (confirm(`Stop watching ${s.name}? Its checks and results are removed.`)) onChanged((await post({ action: "delete_service", id: s.id })) ?? "Stopped watching."); }} className="underline">Stop watching</button>
         </div>
       )}
@@ -368,6 +372,7 @@ export function WatchPanel({ prefillAppId }: { prefillAppId: string | null }) {
         </section>
       )}
 
+      <WatchAlerts alerts={data.alerts} outages={data.outages} canManage={data.canManage} now={now} onChanged={changed} />
       <StatusPages data={data} onChanged={changed} />
       <p className="mt-8 text-xs leading-5 text-zinc-500">Failure kinds: {(Object.keys(FAILURE_LABEL) as CheckFailure[]).map((k) => FAILURE_LABEL[k]).join(", ")}. Checks come from V19&apos;s servers in the US. Read the verdict from pipelines with <span className="font-mono">GET /api/v1/watch/signal</span> (API key scope <span className="font-mono">release_gate:read</span>).</p>
     </div>

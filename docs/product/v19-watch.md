@@ -93,16 +93,26 @@ From the Harness/Octopus gap audit: V19 itself queries the team's own metrics du
 - **V19 Hosting checks, no setup** (round 17, 2026-12-12): provider `v19_hosting` (`METRIC_CONNECTION` null, no connection) with query `5xx_share` (percent of requests answered 5xx) or `p95_ms`. `readHostingSeries` reads `HostingSlotSample` for every `HostingTarget` of the service's `hostingAppId` in its environment; `hostingMinuteSeries` (pure) adds slots of the same minute together, takes the highest slot p95, and leaves out minutes under `HOSTING_MIN_REQUESTS_PER_MINUTE` (5) or without a p95, so no traffic is unknown, never 0. `HOSTING_CHECK_PRESETS`: Server errors (warn 50, fail 100, `minChange` 1 percentage point) and Slow responses (warn 25, fail 50, `minChange` 100 ms). Cockpit offers "Add V19 Hosting checks" on services linked to an app (`add_hosting_checks` → `addHostingChecks`: only the missing ones, within the 5 limit, audited `watch.metric_check_created` with `oneClick`); saving a `v19_hosting` check, or reading one, needs the link (`hosting_app_not_linked`, unknown when lost). Values read with their unit ("4%, was 1%", "300 ms"). During a canary both versions share the slot, so it judges the whole app, never the canary alone; the canary's own per-version comparison stays. No migration.
 - **Honest limits**: a whole-service metric dilutes a small canary unless the query selects the new version; averages hide short spikes; one comparison per 5 minutes; live calls to each provider not yet observed from production (tested with mocked providers). Migration `20261209100000_watch_metric_checks` must be applied to production with the deploy.
 
+## Outages and alerts (last phase, 2026-12-12)
+
+A check that is down tells people at any time, not only after a release.
+
+- **Outage**: opens when a check fails `afterFailures` runs in a row (1 to 5, default 2), dated from the first failed run of the streak; closes at the first good run (`closedBy` `recovered`). One open outage per check, enforced by a partial unique index, so overlapping runs never open two. A deleted or paused check's open outage is closed by the cron (`check_removed`), without an alert. Pure rules `lib/watch/watchOutages.ts` (`outageStep`, `renderOutage`, `validateAlertSettings`, `uptimePercent`), IO `lib/watch/watchOutageStore.ts` (`trackOutage` after every stored run, from the cron and Run now; never throws).
+- **Alerts**: workspace settings `WatchAlertSettings` (cockpit Watch → Alerts and outages): email to verified owners and admins (on by default), a Slack incoming webhook, and a signed webhook (`X-V19-Timestamp`, `X-V19-Signature: sha256=HMAC(secret, timestamp.body)`, User-Agent `V19-Watch-Alerts`; the secret is shown once). Addresses are sealed with V19 Secrets encryption (your own key when set), context `watch_alerts:<workspace>:<setting>`, and only hints are shown. Delivery reuses `deliverAlert` from V19 Hosting alerts. Each outage records who was told when it opened and when it recovered (`delivered`, `resolved:` prefix); email on with nobody verified says so (`email:0`). Send a test. Audit `watch.alerts_updated` (field names only), `watch.alert_test_sent`, `watch.check_down`, `watch.check_recovered`.
+- **Webhooks**: `watch.check_down` and `watch.check_recovered` (data: service, environment, check, host only, never the full address, failure, status, failed runs, started/resolved, commit live then, link).
+- **Mute** a service for planned work (1 hour, 4 hours, 1 day, or back on; `WatchAlertMute`, audit `watch.alerts_muted`). Outages are still recorded, marked as muted; each end alerts by the mute at that moment.
+- **Board**: each check shows "Down for …" while open and "N% of runs passed in 30 days"; an outage timeline (newest first, 30 days) says how long each lasted, why, and who was told. Unreadable outage data says so, never "no outages".
+- Migration `20261212100000_v19_watch_outages` must be applied to production with the deploy. Without it checks, verdicts and rollbacks keep working; outages are not recorded and the board says alerts could not be loaded.
+
 ## Honest limits
 
 - Checks run from V19's own servers in one US region; a regional network problem can look like an outage.
 - No browser checks, no multi-region quorum, no SSL-expiry alerts here (certificate tracking is separate).
-- No email/Slack from Watch itself yet: subscribe a webhook endpoint to `deployment.watch_failing`.
+- Uptime is the share of check runs that passed, not a time-weighted measurement.
 - **V19 Flags auto-revert**: every 5 minutes `/api/cron/v19-flags` judges each flag change with automatic revert on the Watch
   services in its environment, on data since the flag change's first step (`lib/flags/v19/watchBridge.ts`); a failing
   service turns the flag back off. Deployments that went live after the flag change, and services already failing
   before it, are not blamed on the flag. See `docs/product/v19-flags.md`.
-- Public docs guide is pending (docs index is frozen until PR 963 merges).
 
 ## Later
 
