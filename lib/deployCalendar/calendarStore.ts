@@ -9,11 +9,12 @@ import { createHash, randomBytes } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import {
-  checkSlot, parseCalendarPolicy, parseSlotInput, freezeSpans, suggestOpenings,
+  checkSlot, mergeDeploys, parseCalendarPolicy, parseSlotInput, freezeSpans, suggestOpenings,
   type CalendarDeploy, type CalendarEnvironment, type CalendarPolicy, type CalendarSlot, type SlotCheck,
 } from "./calendarKernel";
 import { FEED_DAYS_AHEAD, FEED_DAYS_BACK, FEED_FREEZE_DAYS_AHEAD } from "./calendarFeed";
-import { slotGateEnabled, withSlotGate } from "./slotGate";
+import { decideRunSlotGate, slotGateEnabled, withSlotGate, type RunSlotGateOutcome } from "./slotGate";
+import { externalProviderLabel, runFinishedWell } from "@/lib/deployLanes/laneKernel";
 import { NEXT_OPENING_DAYS, retriedSlot } from "./slotApi";
 
 const DAY = 86_400_000;
@@ -71,11 +72,12 @@ export async function readCalendar(organizationId: string, userId: string, now =
   if (!envs) return null;
   const since = new Date(now.getTime() - (CALENDAR_DAYS_BACK + 1) * DAY);
   const until = new Date(now.getTime() + (CALENDAR_DAYS_AHEAD + 1) * DAY);
-  const [slotRows, deployRows, policy, feed] = await Promise.all([
+  const [slotRows, deployRows, policy, feed, outside] = await Promise.all([
     prisma.deploySlot.findMany({ where: { organizationId, endsAt: { gte: since }, startsAt: { lte: until } }, orderBy: { startsAt: "asc" }, take: ROW_LIMIT, select: SLOT_SELECT }).catch(() => null),
     prisma.deploymentExecution.findMany({ where: { organizationId, conclusion: "success", completedAt: { gte: since } }, orderBy: { completedAt: "desc" }, take: ROW_LIMIT, select: { id: true, environmentId: true, repositoryFullName: true, completedAt: true, createdAt: true, triggeredByUserId: true } }).catch(() => null),
     readPolicy(organizationId).catch(() => null),
     prisma.deployCalendarFeed.findFirst({ where: { organizationId, userId, revokedAt: null }, orderBy: { createdAt: "desc" }, select: { id: true, createdAt: true, lastReadAt: true } }).catch(() => null),
+    outsideDeploys(organizationId, since),
   ]);
   if (!slotRows || !policy) return null;
   const ids = [...new Set((deployRows ?? []).map((r) => r.triggeredByUserId).filter((id): id is string => Boolean(id)))];
@@ -83,10 +85,45 @@ export async function readCalendar(organizationId: string, userId: string, now =
   const nameOf = new Map(users.map((u) => [u.id, u.name ?? u.email ?? ""]));
   const deploys = deployRows ? deployRows.flatMap((r): CalendarDeploy[] => (r.completedAt ? [{ id: r.id, environmentId: r.environmentId, at: r.completedAt.toISOString(), startedAt: r.createdAt.toISOString(), repositoryFullName: r.repositoryFullName, by: r.triggeredByUserId ? nameOf.get(r.triggeredByUserId) || undefined : undefined }] : [])) : null;
   return {
-    environments: envs, slots: slotRows.map(toSlot), deploys, policy,
+    environments: envs, slots: slotRows.map(toSlot), deploys: deploys && mergeDeploys(deploys, outside), policy,
     myFeed: feed ? { id: feed.id, createdAt: feed.createdAt.toISOString(), lastReadAt: feed.lastReadAt?.toISOString() ?? null } : null,
     me: await personLabel(userId), meId: userId, readAt: now.toISOString(),
   };
+}
+
+/** "owner/name" from an Agent gateway target ("owner/name@ref"), or undefined when it isn't one. */
+function targetRepository(target: string): string | undefined {
+  const repo = target.split("@")[0]?.trim() ?? "";
+  return /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(repo) ? repo : undefined;
+}
+
+/**
+ * Deploys V19 saw go out without starting them itself, for planned against what happened (round 5):
+ * GitHub Actions runs and outside tools' runs that held a deploy lane and finished well, and deploys an
+ * agent or pipeline asked the Agent gateway for and reported as succeeded. Best-effort: what can't be
+ * read is left out (V19's own runs still show). A run V19 never heard of can't be listed.
+ */
+async function outsideDeploys(organizationId: string, since: Date): Promise<CalendarDeploy[]> {
+  const out: CalendarDeploy[] = [];
+  try {
+    const claims = await prisma.deployLaneClaim.findMany({ where: { organizationId, source: { in: ["github_run", "external_gate"] }, state: "finished", endReason: "run_completed", endedAt: { gte: since } }, orderBy: { endedAt: "desc" }, take: 300, select: { id: true, environmentId: true, source: true, provider: true, repositoryFullName: true, actorLabel: true, startedAt: true, requestedAt: true, endedAt: true } });
+    const events = claims.length ? await prisma.deployLaneEvent.findMany({ where: { organizationId, kind: "finished", claimId: { in: claims.map((c) => c.id) } }, select: { claimId: true, detail: true }, take: 600 }) : [];
+    const well = new Set(events.filter((e) => runFinishedWell(e.detail)).map((e) => e.claimId));
+    for (const c of claims) {
+      if (!c.endedAt || !well.has(c.id)) continue;
+      const github = c.source === "github_run";
+      out.push({ id: `lane:${c.id}`, environmentId: c.environmentId, at: c.endedAt.toISOString(), startedAt: (c.startedAt ?? c.requestedAt).toISOString(), ...(github ? { repositoryFullName: c.repositoryFullName } : {}), by: github ? c.actorLabel : c.repositoryFullName, via: github ? "GitHub Actions" : externalProviderLabel(c.provider) });
+    }
+  } catch { /* best-effort */ }
+  try {
+    const rows = await prisma.agentGatewayRequest.findMany({ where: { organizationId, actionKind: "deploy", environmentId: { not: null }, outcome: "succeeded", outcomeAt: { gte: since } }, orderBy: { outcomeAt: "desc" }, take: 300, select: { id: true, environmentId: true, agentName: true, target: true, decidedAt: true, createdAt: true, outcomeAt: true } });
+    for (const r of rows) {
+      if (!r.environmentId || !r.outcomeAt) continue;
+      const repo = targetRepository(r.target);
+      out.push({ id: `gateway:${r.id}`, environmentId: r.environmentId, at: r.outcomeAt.toISOString(), startedAt: (r.decidedAt ?? r.createdAt).toISOString(), ...(repo ? { repositoryFullName: repo } : {}), by: r.agentName.slice(0, 80), via: "Agent gateway" });
+    }
+  } catch { /* best-effort */ }
+  return out;
 }
 
 /* ── Booking ──────────────────────────────────────────────────────── */
@@ -310,3 +347,24 @@ export async function readEnvironmentSlots(organizationId: string, slug: string,
   }
 }
 
+
+/**
+ * The slot rule for a run V19 doesn't start itself (a GitHub Actions run held by the protection rule,
+ * or an agent's or outside tool's deploy on the Agent gateway). Lets it through when the environment
+ * doesn't need a slot; otherwise only while an open slot covers it (`decideRunSlotGate`). Unreadable
+ * means held (`deploy_slots_unavailable`), never let through.
+ */
+export async function runSlotGate(input: { organizationId: string; environmentId: string; repositoryFullName: string | null; personIds: readonly (string | null | undefined)[]; what: string; now?: Date }): Promise<RunSlotGateOutcome | { ok: false; error: "deploy_slots_unavailable"; message: string }> {
+  const now = input.now ?? new Date();
+  const unreadable = { ok: false as const, error: "deploy_slots_unavailable" as const, message: `V19 couldn't read the deploy calendar to check for a booked slot. ${input.what} waits until it can.` };
+  let env: { id: string; name: string; tags: unknown } | null;
+  try {
+    env = await prisma.environment.findFirst({ where: { id: input.environmentId, organizationId: input.organizationId }, select: { id: true, name: true, tags: true } });
+  } catch { return unreadable; }
+  if (!env || !slotGateEnabled(env.tags)) return { ok: true, slotId: null };
+  const slots = await slotsNearNow(input.organizationId, env.id, now);
+  if (!slots) return unreadable;
+  return decideRunSlotGate({ enabled: true, environmentId: env.id, environmentName: env.name, slots, repositoryFullName: input.repositoryFullName, personIds: input.personIds, what: input.what, now });
+}
+
+export { targetRepository as gatewayTargetRepository };

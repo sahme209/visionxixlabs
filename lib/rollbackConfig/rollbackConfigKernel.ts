@@ -93,6 +93,11 @@ export interface RollbackConfigReport {
   unchangedFlags: number;
   /** Database migrations that ran after the target (round 3). Only on reads that asked for it; absent means not looked at. */
   migrations?: RollbackMigrations;
+  /**
+   * Set only when the environment's service answers a commit other than the one V19 last deployed there (Live
+   * truth): everything in this note starts from V19's records, so it may not describe what is really running.
+   */
+  servingNote?: string;
 }
 
 export const ROLLBACK_CONFIG_VERDICT_LABEL: Record<RollbackConfigVerdict, string> = {
@@ -281,4 +286,31 @@ export function migrationLines(m: RollbackMigrations, max = 3): string[] {
   if (more > 0) lines.push(`${more} more ${more === 1 ? "change" : "changes"} like these.`);
   for (const f of m.undo.files.filter((x) => x.state === "not_checked").slice(0, max)) lines.push(`Not checked: ${f.path}`);
   return lines;
+}
+
+/**
+ * One line for a rollback nobody confirmed on a screen (V19 Watch starting it, or a rollback from the Watch page):
+ * what the rollback leaves as it is now. Names only. Null when V19 found nothing to say: no secret or flag
+ * changed, and the migrations part is absent or needs no attention.
+ */
+export function rollbackLeavesLine(report: RollbackConfigReport): string | null {
+  const secrets = report.items.filter((i): i is SecretItem => i.kind === "secret" && i.state !== "not_known").map((i) => i.name);
+  const flags = report.items.filter((i): i is FlagItem => i.kind === "flag" && i.state !== "not_known").map((i) => i.key);
+  const unknown = report.items.filter((i) => i.state === "not_known").length;
+  const list = (xs: string[]) => (xs.length > 4 ? `${xs.slice(0, 4).join(", ")} and ${xs.length - 4} more` : xs.join(", "));
+  const parts: string[] = [];
+  if (secrets.length) parts.push(`${secrets.length === 1 ? "secret" : "secrets"} ${list(secrets)}`);
+  if (flags.length) parts.push(`${flags.length === 1 ? "flag" : "flags"} ${list(flags)}`);
+  const out: string[] = [];
+  if (parts.length) out.push(`The rollback redeploys the code only; it leaves ${parts.join(" and ")} as ${secrets.length + flags.length === 1 ? "it is" : "they are"} now.`);
+  if (unknown) out.push(`For ${unknown} more ${unknown === 1 ? "setting" : "settings"} it's not known whether ${unknown === 1 ? "it" : "they"} changed.`);
+  const m = report.migrations;
+  if (m && (m.state === "not_known" || migrationsNeedAttention(m) || (m.undo && (m.undo.verdict === "unclear" || m.undo.verdict === "not_checked")))) out.push(`Database: ${m.sentence}`);
+  return out.length ? out.join(" ").slice(0, 900) : null;
+}
+
+/** The line the note shows when Live truth says the service answers another commit than V19 deployed. Null otherwise. */
+export function servingNoteFor(serving: { service: string; verdict: string; sentence: string } | null): string | null {
+  if (!serving || (serving.verdict !== "serving_previous" && serving.verdict !== "serving_other")) return null;
+  return `${serving.service}: ${serving.sentence} This note starts from what V19 deployed, so it may not match what is really running.`;
 }

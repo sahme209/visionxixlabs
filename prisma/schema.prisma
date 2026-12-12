@@ -8327,6 +8327,11 @@ model ReleaseSecret {
   rotateEveryDays Int?
   lastReminderAt  DateTime?
   description     String    @default("")
+  /// A person marked the value as leaked: versions up to this one are exposed and can't be restored. Null = not marked.
+  leakedVersion   Int?
+  leakedAt        DateTime?
+  leakedByUserId  String?
+  leakedNote      String    @default("")
 
   @@unique([organizationId, name, environmentId], map: "ReleaseSecret_scope_key")
   @@index([organizationId], map: "ReleaseSecret_org_idx")
@@ -9767,5 +9772,27 @@ model HostedRunCharge {
   updatedAt      DateTime  @updatedAt
 
   @@index([organizationId, status])
+  @@index([organizationId, createdAt])
+}
+
+/// Rendered Helm charts and Kustomize builds sent by CI (Kubernetes gap 1). Secret values are sealed to SHA-256 before saving.
+model KubeRenderedManifest {
+  id             String   @id @default(cuid())
+  organizationId String
+  repository     String
+  /// Full commit SHA, lower case.
+  commit         String
+  /// Folder that was rendered, "." for the repository root.
+  source         String
+  /// helm | kustomize
+  renderer       String
+  manifests      String
+  objects        Int
+  digest         String
+  apiKeyId       String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([organizationId, repository, commit, source])
   @@index([organizationId, createdAt])
 }

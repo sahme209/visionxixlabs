@@ -1,0 +1,2 @@
+# Fake test fixture value (base64 "supersecret") in a commit already replaced by an obviously fake one; PR 1786.
+56a71ed8eb5f813c2247756fe4af13aebdafda51:lib/kubeReview/__tests__/kubeRender.test.ts:generic-api-key:25

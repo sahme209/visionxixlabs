@@ -361,6 +361,7 @@ export function WatchPanel({ prefillAppId }: { prefillAppId: string | null }) {
               <li key={t.id} className="relative pb-3">
                 <span aria-hidden className={`absolute -left-[21px] top-1.5 h-2 w-2 rounded-full ${t.outcome === "rollback_started" ? "bg-emerald-400" : t.outcome === "notified" || t.outcome === "rollback_waiting_approval" ? "bg-zinc-300" : "bg-rose-400"}`} />
                 <p className="text-zinc-100">{t.serviceName}: {TRIGGER_OUTCOME_LABEL[t.outcome] ?? t.outcome}{t.action === "manual_rollback" ? " (by hand)" : ""}{t.detail && t.outcome !== "rollback_started" ? ` · ${t.detail.replace(/_/g, " ")}` : ""} <span className="text-xs text-zinc-500">{ago(t.createdAt, now)}</span></p>
+                {t.detail && t.outcome === "rollback_started" && <p className="mt-0.5 text-xs text-zinc-400">{t.detail}</p>}
                 {t.reasons.map((r) => <p key={r} className="text-xs text-zinc-400">{r}</p>)}
               </li>
             ))}

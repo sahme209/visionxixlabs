@@ -9,6 +9,8 @@
  * - flags: V19 Flags set differently in the two environments
  * - secrets: V19 Secrets the source has that the target lacks (names and versions only, never values)
  * - window: whether the target's change window allows a deploy right now
+ * - serving (when a Live truth version address is set): whether each environment's service answers the commit
+ *   V19 deployed there; a mismatch is something to check, because every other part starts from V19's records
  *
  * Pure: no I/O. Never says a promotion is "safe": it lists what differs and what V19 could not read.
  */
@@ -32,6 +34,9 @@ export type PromotionCompare =
 export interface FlagSide { enabled: boolean; rolloutPercent: number; onVariant: string; offVariant: string }
 export interface SecretSide { name: string; version: number; shared: boolean }
 
+/** What the environment's service says it serves (Live truth), when a version address is set for it. */
+export interface ServingSide { service: string; verdict: "matches" | "serving_previous" | "serving_other" | "not_known"; sentence: string }
+
 export interface PromotionDiffInput {
   repository: string;
   from: PromotionEnvInput;
@@ -40,6 +45,8 @@ export interface PromotionDiffInput {
   compare: PromotionCompare | null;
   flags: Array<{ key: string; name: string; from: FlagSide | null; to: FlagSide | null }>;
   secrets: { from: SecretSide[]; to: SecretSide[] };
+  /** Absent or null sides: no version address, so nothing is said about what is really serving. */
+  serving?: { from: ServingSide | null; to: ServingSide | null };
 }
 
 export type PromotionVerdict = "same" | "ready" | "check_first" | "blocked" | "not_known";
@@ -57,7 +64,7 @@ export interface PromotionDiff {
   flags: Array<{ key: string; name: string; from: string; to: string; kind: "only_from" | "only_to" | "differs" }>;
   secrets: { missingInTarget: string[]; olderInTarget: Array<{ name: string; from: number; to: number }>; onlyInTarget: string[] };
   window: { open: boolean; label: string };
-  items: Array<{ tone: ItemTone; part: "code" | "database" | "flags" | "secrets" | "window"; text: string }>;
+  items: Array<{ tone: ItemTone; part: "code" | "database" | "flags" | "secrets" | "window" | "serving"; text: string }>;
 }
 
 export const PROMOTION_VERDICT_LABEL: Record<PromotionVerdict, string> = {
@@ -155,11 +162,20 @@ export function buildPromotionDiff(input: PromotionDiffInput): PromotionDiff {
   const window = windowLabel(to.window);
   if (!window.open) items.push({ tone: "block", part: "window", text: `${to.name}: ${window.label}` });
 
+  // Serving: everything above starts from what V19 deployed. When the service itself answers another commit, say so.
+  const servesOther = (s: ServingSide | null | undefined) => !!s && (s.verdict === "serving_previous" || s.verdict === "serving_other");
+  const servingTo = input.serving?.to ?? null; const servingFrom = input.serving?.from ?? null;
+  if (servesOther(servingTo)) items.push({ tone: "warn", part: "serving", text: `${to.name} (${servingTo!.service}): ${servingTo!.sentence} This comparison starts from what V19 deployed, so it may not match what is really running there.` });
+  else if (servingTo?.verdict === "matches") items.push({ tone: "info", part: "serving", text: `${to.name} (${servingTo.service}): ${servingTo.sentence}` });
+  if (servesOther(servingFrom)) items.push({ tone: "warn", part: "serving", text: `${from.name} (${servingFrom!.service}): ${servingFrom!.sentence} What was tried there may not be the commit this would promote.` });
+  else if (servingFrom?.verdict === "matches") items.push({ tone: "info", part: "serving", text: `${from.name} (${servingFrom.service}): ${servingFrom.sentence}` });
+  const servingDiffers = servesOther(servingTo) || servesOther(servingFrom);
+
   const order: Record<ItemTone, number> = { block: 0, warn: 1, info: 2 };
   items.sort((a, b) => order[a.tone] - order[b.tone]);
 
   let verdict: PromotionVerdict;
-  if (code.state === "same" && !flags.length && !missingInTarget.length && !olderInTarget.length) verdict = "same";
+  if (code.state === "same" && !flags.length && !missingInTarget.length && !olderInTarget.length && !servingDiffers) verdict = "same";
   else if (items.some((i) => i.tone === "block")) verdict = "blocked";
   else if (code.state === "not_known") verdict = "not_known";
   else if (items.some((i) => i.tone === "warn") || database.undo?.verdict === "not_checked" || database.undo?.verdict === "unclear") verdict = "check_first";
