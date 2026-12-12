@@ -9632,6 +9632,8 @@ model HostedRunnerSetting {
   /// standard | fast
   speed             String   @default("standard")
   monthlyLimitCents Int      @default(2000)
+  /// ask (a person starts each waiting run) | auto (every waiting run starts)
+  mode              String   @default("ask")
   updatedByUserId   String
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
