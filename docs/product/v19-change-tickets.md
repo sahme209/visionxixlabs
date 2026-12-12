@@ -43,6 +43,15 @@ Jira and ServiceNow stay the default integrations. Teams whose change process li
 - **Emergency count.** The ticket list shows one line under the heading when there were emergency changes in the last 30 days: "3 emergency changes in the last 30 days · 1 review overdue" (red when any is overdue; nothing at all for a calm team). The heading count now reads "N need you", because it includes reviews as well as decisions (`emergencySummary`, `needsYouText`).
 - No migration.
 
+## Emails for approvers and requesters (last phase, December 12, 2026)
+
+- **Approvers hear at once.** When a ticket is raised and still needs approval, V19 emails the people who can approve it and have asked for approval emails (cockpit Services → Email notifications, "A deployment or change ticket needs my approval", for every environment or just one). It is the same opt-in as deploy approvals, so nobody gets a second switch. Never the requester, never someone who already approved; the environment's approver group when it names one, otherwise owners and admins; if the group can't be read nobody is emailed. A standard change that is approved on raising sends nothing.
+- **One follow-up when time is short.** The hourly cron emails once more ("Still waiting for approval") when a ticket raised over an hour ago still waits and its window starts within 2 hours or has started (`nudgeWaitingApprovals`). Once per person per ticket; a person who was already approved-by is left out.
+- **The requester hears the decision.** When a ticket is approved or rejected, the requester gets one email naming who decided and their note, with the window in UTC. For a ticket that needs two approvers it is sent when the second approves.
+- Emails carry the key, title, environment, window, kind, risk and one link to the ticket. No summary text, no rollback plan. They are sent after the response, so raising and deciding never wait on mail. Delivery is once per person (`ReleaseEmailDelivery`), and a failed send is retried by the release email retry job while the ticket still waits and its window is open.
+- Code: `renderTicketApprovalEmail`, `renderTicketDecisionEmail` (`lib/releaseops/releaseEmailNotifications.ts`), `emailTicketApprovalRequest`, `emailTicketDecision` (`releaseEmailNotificationsServer.ts`), called from `ticketHttp.ts`.
+- No migration.
+
 ## Where it lives
 
 - Desktop: Tickets → Change requests (V19 change tickets above release plans). The ticket's slot shows in Deployments → Calendar.
@@ -58,5 +67,6 @@ Jira and ServiceNow stay the default integrations. Teams whose change process li
 - Deploy under it exists in the desktop app only; in the cockpit the next-step line says to deploy under the key.
 - The quietest-hour hint uses UTC hours and needs at least five past deploys in that hour.
 - Booking the calendar slot is best effort: if the deploy calendar is unavailable the ticket is still raised, without a slot.
+- Approval emails go only to people who switched them on; a workspace where nobody has gets none, and the in-app Needs you list is still the place every approver sees. Covered by mocked-database tests, not yet seen in a real mailbox.
 - No CAB meetings. An overdue emergency review gets one email; there is no second reminder and no escalation beyond it.
 - Standard and emergency changes and the overdue-review reminder are covered by kernel, presentation, component and mocked-database tests only, not yet run against a live database or a real mailbox.

@@ -14,7 +14,7 @@ export type ReleaseEmailEvent = (typeof RELEASE_EMAIL_EVENTS)[number];
 export const RELEASE_EMAIL_EVENT_LABELS: Record<ReleaseEmailEvent, string> = {
   deploy_succeeded: "A deployment succeeds",
   deploy_failed: "A deployment fails or is cancelled",
-  approval_requested: "A deployment needs my approval",
+  approval_requested: "A deployment or change ticket needs my approval",
 };
 
 /** "" means every environment. */
@@ -89,4 +89,47 @@ export function renderApprovalRequestEmail(input: { repositoryFullName: string; 
     [`${input.requesterName} asked to deploy ${input.repositoryFullName} (${input.commitSha.slice(0, 12)}) to ${input.environmentName}.`, `Reason: ${input.reason.slice(0, 500)}`, "Approve or decline it in the V19 cockpit under Governance. Nothing deploys until the environment's approvers agree."],
     [["Review the request", input.cockpitUrl]],
   );
+}
+
+/** "Mon 14 Dec, 14:00 to 15:30 UTC": an email can't know the reader's time zone, so it says UTC. */
+export function utcWindowText(start: Date, end: Date): string {
+  const day = (d: Date) => d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+  const time = (d: Date) => d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" });
+  return day(start) === day(end) ? `${day(start)}, ${time(start)} to ${time(end)} UTC` : `${day(start)}, ${time(start)} to ${day(end)}, ${time(end)} UTC`;
+}
+
+export interface TicketEmailFacts {
+  key: string; title: string; environmentName: string; windowStart: Date; windowEnd: Date;
+  risk: string; requiredApprovals: number; approvalsSoFar: number; emergencyReason: string | null; requesterName: string; cockpitUrl: string;
+}
+
+/**
+ * A V19 change ticket waiting for an approver. `soon` is the one follow-up sent when the window is
+ * about to open (or has opened) and it is still waiting.
+ */
+export function renderTicketApprovalEmail(t: TicketEmailFacts, soon = false): RenderedEmail {
+  const emergency = !!t.emergencyReason;
+  const left = Math.max(1, t.requiredApprovals - t.approvalsSoFar);
+  const subject = soon ? `Still waiting for approval: ${t.key} in ${t.environmentName}` : `${emergency ? "Emergency change needs approval" : "Approval needed"}: ${t.key} in ${t.environmentName}`;
+  return render(subject, [
+    soon
+      ? `${t.key} "${t.title}" still needs ${left} approval${left === 1 ? "" : "s"}, and its window is ${utcWindowText(t.windowStart, t.windowEnd)}. If nobody approves before the window ends, it closes as not implemented.`
+      : `${t.requesterName} raised ${emergency ? "the emergency change" : "the change ticket"} ${t.key} "${t.title}" for ${t.environmentName}.`,
+    ...(emergency ? [`What is broken: ${t.emergencyReason!.slice(0, 500)}`] : []),
+    ...(soon ? [] : [`Window: ${utcWindowText(t.windowStart, t.windowEnd)}. Risk: ${t.risk}. It needs ${left} approval${left === 1 ? "" : "s"}.`]),
+    "Approve or reject it in the V19 desktop app (Tickets, Change requests) or the cockpit under Tickets. Nothing can be deployed under it until it is approved.",
+  ], [["Open the change tickets", t.cockpitUrl]]);
+}
+
+/** Tells the person who raised a ticket how it was decided. Sent to them only, because it is their ticket. */
+export function renderTicketDecisionEmail(t: Pick<TicketEmailFacts, "key" | "title" | "environmentName" | "windowStart" | "windowEnd" | "cockpitUrl"> & { approved: boolean; deciderName: string; note: string | null }): RenderedEmail {
+  const lines = t.approved
+    ? [`${t.key} "${t.title}" is approved for ${t.environmentName}. ${t.deciderName} gave the last approval.`, `Deploy under it in its window: ${utcWindowText(t.windowStart, t.windowEnd)}. In the V19 desktop app, Deploy under it opens Deploy with the ticket filled in.`]
+    : [`${t.deciderName} rejected ${t.key} "${t.title}" for ${t.environmentName}. Its slot on the deploy calendar was released.`, "Raise a new change ticket when the concern is dealt with."];
+  if (t.note) lines.splice(1, 0, `Their note: ${t.note.slice(0, 500)}`);
+  const safe = safeLink(t.cockpitUrl);
+  const why = "You get this because you raised this change ticket.";
+  const text = [...lines, "", ...(safe ? [`Open the change tickets: ${safe}`, ""] : []), why].join("\n");
+  const html = `${lines.map((l) => `<p>${escapeHtml(l)}</p>`).join("")}${safe ? `<p><a href="${escapeHtml(safe)}">Open the change tickets</a></p>` : ""}<p style="color:#666;font-size:12px">${why}</p>`;
+  return { subject: `${t.approved ? "Approved" : "Rejected"}: ${t.key} in ${t.environmentName}`.replace(/[\r\n]+/g, " ").slice(0, 200), text, html };
 }

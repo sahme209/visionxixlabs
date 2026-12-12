@@ -7,6 +7,7 @@
  */
 import "server-only";
 
+import { after } from "next/server";
 import { Resend } from "resend";
 
 import { prisma } from "@/lib/db";
@@ -22,6 +23,7 @@ import {
 } from "./changeTypes";
 import { REVIEW_HOURS } from "./ticketKernel";
 import { resendSendOptions } from "@/lib/email/resendSend";
+import { emailTicketApprovalRequest, emailTicketDecision } from "@/lib/releaseops/releaseEmailNotificationsServer";
 import { shuffleInPlace } from "@/lib/cron/fairOrder";
 
 export interface TicketCaller { organizationId: string; userId: string; isAdmin: boolean }
@@ -39,6 +41,12 @@ const unavailable = (err: unknown) => (isMissingTable(err) ? fail(503, "migratio
 
 const audit = (c: { organizationId: string; userId: string }, kind: string, subjectId: string, summary: string) =>
   appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: c.organizationId, kind, subjectKind: "change_ticket", subjectId, summary, actorUserId: c.userId }).catch(() => undefined);
+
+/** Emails go out once the response has been sent, so raising or deciding a ticket never waits on the mail provider. */
+function afterResponse(work: () => Promise<unknown>): void {
+  const run = () => work().then(() => undefined, () => undefined);
+  try { after(run); } catch { void run(); }
+}
 
 async function memberNames(organizationId: string): Promise<Map<string, string>> {
   const rows = await prisma.orgMembership.findMany({ where: { organizationId, acceptedAt: { not: null } }, select: { userId: true }, take: 500 });
@@ -322,6 +330,10 @@ export async function createTicket(c: TicketCaller, rawBody: Record<string, unkn
     const how = ct.preApproved ? `standard change "${ct.preApproved.name}", pre-approved`
       : `${ct.changeType === "emergency" ? "emergency, " : ""}${risk.risk} risk, ${ct.requiredApprovals} approval${ct.requiredApprovals === 1 ? "" : "s"} needed`;
     await audit(c, "change_ticket.raised", created.id, `Raised ${key} "${input.title}" for ${env.name} (${how})`);
+    if (!ct.preApproved) {
+      const raised = { id: created.id, organizationId: c.organizationId, number: created.number, title: input.title, environmentId: env.id, windowStart: input.windowStart, windowEnd: input.windowEnd, risk: risk.risk, requiredApprovals: ct.requiredApprovals, approvals: [], emergencyReason: ct.emergencyReason, requestedBy: c.userId };
+      afterResponse(() => emailTicketApprovalRequest(raised));
+    }
     return done({ id: created.id, key, risk: risk.risk, riskReasons: ct.reasons, requiredApprovals: ct.requiredApprovals, changeType: ct.changeType, preApproved: !!ct.preApproved, standardMisfit: ct.standardMisfit, conflicts: { freeze: facts.freeze, outsideWindows: facts.outsideWindows, overlapping: facts.overlapping.map((o) => o.key) } });
   } catch (err) {
     return unavailable(err);
@@ -365,6 +377,7 @@ export async function decide(c: TicketCaller, body: Record<string, unknown> | nu
     });
     if (r.count !== 1) return fail(409, "ticket_changed");
     if (result.state === "rejected") await cancelCalendarSlot(c, t.deploySlotId);
+    if (result.state !== "awaiting_approval") afterResponse(() => emailTicketDecision(t, { approved: result.state === "approved", decidedBy: c.userId, note: note?.trim() || null }));
     const summary = action === "reject" ? `Rejected ${key} "${t.title}"` : result.state === "approved" ? `Approved ${key} "${t.title}"; it is ready to deploy in its window` : `Approved ${key} "${t.title}" (${result.approvals.length} of ${t.requiredApprovals})`;
     await audit(c, action === "reject" ? "change_ticket.rejected" : "change_ticket.approved", t.id, summary);
     return done({ state: result.state, approvals: result.approvals.length });
@@ -442,8 +455,8 @@ const SWEEP_READ = 150;
 export async function sweepTickets(
   now: Date,
   send: SendEmail = resendSend,
-  opts: { clock?: () => number; budgetMs?: number } = {},
-): Promise<{ closed: number; reminded: number; deferredWorkspaces: number }> {
+  opts: { clock?: () => number; budgetMs?: number; nudgeSend?: SendEmail } = {},
+): Promise<{ closed: number; reminded: number; nudged: number; deferredWorkspaces: number }> {
   const clock = opts.clock ?? Date.now;
   const deadline = clock() + (opts.budgetMs ?? SWEEP_BUDGET_MS);
   const where = { closedAt: null, state: { in: ["awaiting_approval", "approved"] }, windowStart: { lt: now } };
@@ -479,7 +492,36 @@ export async function sweepTickets(
       }
     }
   }
-  return { closed, reminded: await remindOverdueReviews(now, send), deferredWorkspaces };
+  return { closed, reminded: await remindOverdueReviews(now, send), nudged: await nudgeWaitingApprovals(now, opts.nudgeSend), deferredWorkspaces };
+}
+
+/* ---------- Still waiting for approval as the window opens: one follow-up ---------- */
+
+/** A ticket raised at least this long ago gets the follow-up; a newer one was only just announced. */
+export const NUDGE_MIN_AGE_MS = 3_600_000;
+/** The follow-up goes out when the window opens within this long, or is already open. */
+export const NUDGE_LEAD_MS = 2 * 3_600_000;
+
+/**
+ * Tickets still waiting for approval whose window is about to open (or is open) get one follow-up
+ * to the same subscribed approvers. The delivery record makes it once per person per ticket, so
+ * running every hour never repeats it. Best-effort: never fails the sweep.
+ */
+async function nudgeWaitingApprovals(now: Date, send?: SendEmail): Promise<number> {
+  let nudged = 0;
+  try {
+    const waiting = await prisma.v19ChangeTicket.findMany({
+      where: { state: "awaiting_approval", closedAt: null, windowStart: { lte: new Date(now.getTime() + NUDGE_LEAD_MS) }, windowEnd: { gt: now }, createdAt: { lt: new Date(now.getTime() - NUDGE_MIN_AGE_MS) } },
+      orderBy: { windowStart: "asc" }, take: 100,
+    });
+    for (const t of waiting) {
+      const r = await emailTicketApprovalRequest(t, { soon: true, send });
+      if (r.sent > 0) nudged += 1;
+    }
+  } catch {
+    /* best-effort */
+  }
+  return nudged;
 }
 
 /* ---------- Overdue emergency reviews: one reminder each ---------- */
