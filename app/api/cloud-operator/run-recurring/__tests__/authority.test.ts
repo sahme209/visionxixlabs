@@ -13,6 +13,8 @@ vi.mock("@/lib/db", () => ({ prisma: {
 vi.mock("@/lib/plugins/aws", () => ({}));
 vi.mock("@/lib/execution/pluginEngine", () => ({ executePlugin: mocks.plugin }));
 vi.mock("resend", () => ({ Resend: function () { return { emails: { send: mocks.notify } }; } }));
+import vercelConfig from "@/vercel.json";
+import * as routeModule from "../route";
 import { POST } from "../route";
 
 const secret = "fixture-cron-secret";
@@ -28,6 +30,12 @@ describe("Cloud Operator recurring job authority", () => {
     mocks.due.mockResolvedValue([]);
   });
   afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+
+  it("stays off the schedule, with no GET the scheduler could call", () => {
+    const scheduled = (vercelConfig as { crons: Array<{ path: string }> }).crons.map(c => c.path.split("?")[0]);
+    expect(scheduled).not.toContain("/api/cloud-operator/run-recurring");
+    expect("GET" in routeModule).toBe(false);
+  });
 
   it("requires configured scheduler credentials before reading any leads or jobs", async () => {
     vi.stubEnv("CRON_SECRET", "");

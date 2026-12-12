@@ -160,7 +160,9 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
         const k = load.data.apiKeys.find((x) => x.id === need.keyId);
         if (!k) return;
         setError(null);
-        if (need.kind !== "revoke") { setConfirmRevoke(null); setRotating(k.id); } else { setRotating(null); setConfirmRevoke(k.id); }
+        // A rotated key still in use only needs showing: it can't be rotated again, and revoking it would break whatever still uses it.
+        if (need.kind === "swap") { setConfirmRevoke(null); setRotating(null); }
+        else if (need.kind !== "revoke") { setConfirmRevoke(null); setRotating(k.id); } else { setRotating(null); setConfirmRevoke(k.id); }
         document.getElementById(`key-${k.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
       }} />}
       <section aria-labelledby="api-keys-active-title">

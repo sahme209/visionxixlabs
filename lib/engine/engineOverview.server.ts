@@ -11,10 +11,9 @@ import {
 /**
  * Scheduled paths the scheduler cannot start: Vercel Cron sends GET, and these routes answer only
  * POST. Listed so the Engine page says so plainly instead of calling them "never ran".
+ * Empty today: /api/cloud-operator/run-recurring was taken off the schedule instead (December 12, 2026).
  */
-export const NOT_WIRED: Readonly<Record<string, string>> = {
-  "/api/cloud-operator/run-recurring": "Never runs on schedule: the route answers only POST, and the scheduler sends GET.",
-};
+export const NOT_WIRED: Readonly<Record<string, string>> = {};
 
 export interface EngineOverview {
   generatedAt: string;

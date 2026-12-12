@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const m = vi.hoisted(() => ({
-  csh: vi.fn(), pah: vi.fn(), ac: vi.fn(), wh: vi.fn(), lb: vi.fn(), alerts: vi.fn(),
+  csh: vi.fn(), pah: vi.fn(), ac: vi.fn(), wh: vi.fn(), lb: vi.fn(), alerts: vi.fn(), keys: vi.fn(),
 }));
 vi.mock("@/lib/identity/companySignInHealthFacts", () => ({ readCompanySignInHealthFacts: m.csh }));
 vi.mock("@/lib/identity/companySignInHealth", () => ({ companySignInHealth: () => ({ tone: "wait", headline: "1 company sign-in problem to look at", sub: "", needs: [{ tone: "wait" }] }) }));
@@ -13,6 +13,7 @@ vi.mock("@/lib/webhooks/webhookHealthFacts", () => ({ readWebhookHealthFacts: m.
 vi.mock("@/lib/webhooks/webhookHealth", () => ({ webhookHealth: () => ({ tone: "ok", headline: "No webhooks yet", sub: "", needs: [], rows: [] }) }));
 vi.mock("@/lib/iam/leftBehindFacts", () => ({ readLeftBehindFacts: m.lb }));
 vi.mock("@/lib/iam/leftBehind", () => ({ leftBehind: () => ({ tone: "bad", headline: "2 people who left", sub: "", unknown: [], people: [{ items: [{ tone: "bad" }] }, { items: [{ tone: "wait" }] }] }) }));
+vi.mock("@/lib/db", () => ({ prisma: { apiKey: { findMany: m.keys } } }));
 vi.mock("@/lib/cockpit/reviewQueue", () => ({ readUncheckedSecurityAlerts: m.alerts }));
 
 import { readWorkspaceHealthInput } from "../workspaceHealthFacts";
@@ -25,6 +26,7 @@ beforeEach(() => {
   m.wh.mockResolvedValue({});
   m.lb.mockResolvedValue({});
   m.alerts.mockResolvedValue({ total: 2, high: 0 });
+  m.keys.mockResolvedValue([{ id: "k1", name: "ci", prefix: "vxlk_live_ab", scopes: ["governance:request", 4], createdAt: new Date(Date.now() - 5 * 86_400_000), expiresAt: new Date(Date.now() + 2 * 86_400_000), revokedAt: null, rotatedAt: null, lastUsedAt: new Date(Date.now() - 3_600_000) }]);
 });
 
 describe("readWorkspaceHealthInput", () => {
@@ -36,6 +38,13 @@ describe("readWorkspaceHealthInput", () => {
     expect(i.audit_trail).toBe(trail);
     expect(i.left_behind?.needs).toEqual([{ tone: "bad" }, { tone: "wait" }]);
     expect(i.security_alerts).toEqual({ total: 2, high: 0 });
+    expect(i.api_keys).toEqual({ tone: "bad", headline: "ci stops working in 2 days", needs: [{ tone: "bad" }] });
+    expect(m.keys).toHaveBeenCalledWith(expect.objectContaining({ where: { organizationId: "org1", revokedAt: null } }));
+  });
+
+  it("makes API keys unknown when the keys can't be read", async () => {
+    m.keys.mockRejectedValue(new Error("db down"));
+    expect((await readWorkspaceHealthInput("org1", null)).api_keys).toBeNull();
   });
 
   it("makes one area that fails or can't be read null without stopping the others", async () => {
