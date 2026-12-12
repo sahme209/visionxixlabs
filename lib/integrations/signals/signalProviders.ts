@@ -227,9 +227,11 @@ export const SIGNAL_DESCRIPTORS: Readonly<Record<SignalProvider, SignalDescripto
     label: "SonarCloud",
     async parse(i) {
       const branch = optional(i.branch, 255, "sonarcloud_branch_invalid", (x) => /^[A-Za-z0-9_./@-]+$/.test(x));
-      return { settings: { projectKey: need(str(i.projectKey, 400), "sonarcloud_project_invalid"), ...(branch ? { branch } : {}) }, secret: { token: need(str(i.token, 100), "credentials_required") } };
+      // No token reads a public project anonymously; a private project needs a read-only user token.
+      const token = optional(i.token, 100, "sonarcloud_token_invalid");
+      return { settings: { projectKey: need(str(i.projectKey, 400), "sonarcloud_project_invalid"), ...(branch ? { branch } : {}) }, secret: token ? { token } : {} };
     },
-    async probe(s, k) { await new SonarCloudReadClient(s.projectKey, k.token, s.branch ?? null).qualityGate(); return 1; },
+    async probe(s, k) { await new SonarCloudReadClient(s.projectKey, k.token ?? null, s.branch ?? null).qualityGate(); return 1; },
   },
   rollbar: {
     label: "Rollbar",
