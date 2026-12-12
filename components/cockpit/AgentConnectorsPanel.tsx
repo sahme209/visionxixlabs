@@ -27,6 +27,7 @@ type Connector = {
   id: string; name: string; publisher: string; category: string; status: ConnectorStatusId; auth: string; summary: string; connection: Connection;
   state: ConnectorStateId; mode: ConnectorModeId; serverId: string | null; toolCount: number; readOnlyToolCount: number;
   lastCheck?: LastCheck; tools?: ToolView[]; activity?: ConnectorActivity | null; request: { at: string; note: string | null; byYou: boolean } | null;
+  declined?: { at: string; note: string | null; byYou: boolean } | null;
 };
 type Custom = { id: string; key: string; title: string; host: string; state: ConnectorStateId; mode: ConnectorModeId; toolCount: number; readOnlyToolCount: number; lastCheck?: LastCheck; tools?: ToolView[]; activity?: ConnectorActivity | null };
 type Board = { connectors: Connector[]; custom: Custom[]; canManage: boolean };
@@ -68,6 +69,8 @@ export function AgentConnectorsPanel() {
   const [note, setNote] = useState("");
   const [custom, setCustom] = useState({ url: "", title: "", token: "" });
   const [addOpen, setAddOpen] = useState(false);
+  const [declining, setDeclining] = useState<string | null>(null);
+  const [declineNote, setDeclineNote] = useState("");
   const poll = useRef<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 60_000); return () => window.clearInterval(t); }, []);
@@ -200,6 +203,8 @@ export function AgentConnectorsPanel() {
         </form>
       </div>}
       {conn.kind === "remote" && canManage && <p className="text-xs text-zinc-500">Tokens are stored encrypted for this workspace and sent only to that server. Nobody can read them back.</p>}
+      {conn.kind === "remote" && !canManage && !c.request && c.declined?.byYou && c.state === "not_connected" && <p className="text-xs text-zinc-400">An admin declined your request on {c.declined.at.slice(0, 10)}{c.declined.note ? `: “${c.declined.note}”` : "."} You can ask again below.</p>}
+      {conn.kind === "remote" && canManage && c.request && c.state === "not_connected" && (declining === c.id ? declineForm(c.id, c.name) : <p className="text-xs text-zinc-400">{c.request.byYou ? "You" : "A teammate"} asked for it on {c.request.at.slice(0, 10)}{c.request.note ? `: “${c.request.note}”` : "."} <button type="button" className="underline underline-offset-2" onClick={() => { setDeclining(c.id); setDeclineNote(""); }}>Decline request</button></p>)}
       {conn.kind === "remote" && !canManage && c.state !== "connected" && c.state !== "blocked" && (c.request
         ? <p className="text-xs text-zinc-400">Requested {c.request.byYou ? "by you" : "by a teammate"} on {c.request.at.slice(0, 10)}. An owner or admin connects it.</p>
         : <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); void act(`req:${c.id}`, { action: "request", connectorId: c.id, ...(note.trim() ? { note: note.trim() } : {}) }, "Sent. Your admins see the request here and in the desktop app."); }}>
@@ -209,11 +214,25 @@ export function AgentConnectorsPanel() {
     </div>;
   }
 
+  function decline(id: string, name: string) {
+    void act(`decline:${id}`, { action: "decline", connectorId: id, ...(declineNote.trim() ? { note: declineNote.trim() } : {}) }, `Request for ${name} declined. The person who asked gets an email.`).then(() => { setDeclining(null); setDeclineNote(""); });
+  }
+
+  function declineForm(id: string, name: string) {
+    return <form className="flex w-full flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); decline(id, name); }}>
+      <label className="min-w-[14rem] flex-1 text-xs text-zinc-400">Note for the person who asked (optional)<input autoFocus value={declineNote} maxLength={280} onChange={(e) => setDeclineNote(e.target.value)} placeholder="e.g. we use Jira for this" className={field} /></label>
+      <button type="submit" className="cockpit-btn cockpit-btn-sm" disabled={busy !== null}>{busy === `decline:${id}` ? "Declining…" : "Decline request"}</button>
+      <button type="button" className="cockpit-btn cockpit-btn-sm" onClick={() => { setDeclining(null); setDeclineNote(""); }}>Cancel</button>
+    </form>;
+  }
+
   function attentionButton(item: AttentionItem) {
     if (!item.action) return null;
+    if (item.secondary && declining === item.id) return null;
+    const second = item.secondary ? <button type="button" className="cockpit-btn cockpit-btn-sm" disabled={busy !== null} onClick={() => { setDeclining(item.id); setDeclineNote(""); }}>{item.secondary.label}</button> : null;
     const c = item.custom ? null : board?.connectors.find((x) => x.id === item.id);
     if (item.action.kind === "open" || !c) return <button type="button" className="cockpit-btn cockpit-btn-sm" onClick={() => show(item.custom ? `custom-${item.id}` : item.id)}>{item.action.label}</button>;
-    return <button type="button" className="cockpit-btn cockpit-btn-primary cockpit-btn-sm" disabled={busy !== null} onClick={() => { show(c.id); void connect(c); }}>{busy === c.id ? "Connecting…" : item.action.label}</button>;
+    return <span className="flex items-center gap-2">{second}<button type="button" className="cockpit-btn cockpit-btn-primary cockpit-btn-sm" disabled={busy !== null} onClick={() => { show(c.id); void connect(c); }}>{busy === c.id ? "Connecting…" : item.action.label}</button></span>;
   }
 
   function card(c: Connector) {
@@ -262,6 +281,7 @@ export function AgentConnectorsPanel() {
         <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${TONE_DOT[item.tone]}`} />
         <div className="min-w-0 flex-1"><p className="text-[13px] text-zinc-100">{item.title}</p><p className="text-xs leading-5 text-zinc-400">{item.reason}</p></div>
         {attentionButton(item)}
+        {item.secondary && declining === item.id && declineForm(item.id, board?.connectors.find((x) => x.id === item.id)?.name ?? item.id)}
       </li>)}</ul>
     </section>}
     {board && attention.length === 0 && connected > 0 && <p className="mt-4 flex items-center gap-2 text-[13px] text-zinc-400"><span aria-hidden className="h-2 w-2 rounded-full bg-emerald-400" />Nothing needs you. Every connection passed its last check.</p>}

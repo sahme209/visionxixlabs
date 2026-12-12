@@ -24,7 +24,7 @@ export interface ServerRow {
   lastCheckAt: Date | null; lastCheckOutcome: string | null; lastCheckDetail: string | null;
   toolNames: string[]; allowedTools: string[]; readOnlyTools: string[]; askTools?: string[]; createdAt: Date;
 }
-export interface PolicyRow { connectorKey: string; mode: string; requestedByUserId: string | null; requestedAt: Date | null; requestNote: string | null }
+export interface PolicyRow { connectorKey: string; mode: string; requestedByUserId: string | null; requestedAt: Date | null; requestNote: string | null; requestDeclinedAt?: Date | null; requestDeclineNote?: string | null }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export interface ConnectorRepo {
@@ -46,7 +46,10 @@ export interface ConnectorRepo {
 
 export type AuditFn = (kind: "connector.connect" | "connector.disconnect" | "connector.policy_update" | "connector.request", entityRef: string, detail: Record<string, unknown>, outcome?: "success" | "failure") => Promise<void>;
 export interface ActorContext { organizationId: string; userId: string; canManage: boolean }
-export interface ServiceDeps { check?: typeof checkMcpServer; startOAuth?: typeof startConnectorOAuth; finishOAuth?: typeof finishConnectorOAuth; refreshOAuth?: typeof refreshConnectorOAuth; redirectUrl?: string; audit: AuditFn }
+export interface ServiceDeps { check?: typeof checkMcpServer; startOAuth?: typeof startConnectorOAuth; finishOAuth?: typeof finishConnectorOAuth; refreshOAuth?: typeof refreshConnectorOAuth; redirectUrl?: string; audit: AuditFn;
+  /** Emails one member of the workspace (the person who asked for a connector). Best-effort. */
+  notify?: (organizationId: string, userId: string, subject: string, text: string) => Promise<void>;
+}
 
 const serverSelect = {
   id: true, organizationId: true, registryName: true, title: true, remoteUrl: true, transport: true, enabled: true, catalogId: true, authKind: true,
@@ -67,6 +70,8 @@ export interface ConnectorView {
   /** What the Agent did through it in the last 7 days; null when nothing ran. */
   activity: ConnectorActivity | null;
   request: { at: string; note: string | null; byYou: boolean } | null;
+  /** The last request an admin declined, while nobody has asked again. */
+  declined: { at: string; note: string | null; byYou: boolean } | null;
 }
 export interface CustomServerView { id: string; key: string; title: string; host: string; state: ConnectorState; mode: ConnectorMode; toolCount: number; readOnlyToolCount: number; authKind: string; lastCheck: ConnectorView["lastCheck"]; tools: ToolView[]; activity: ConnectorActivity | null }
 
@@ -94,6 +99,7 @@ export async function listWorkspaceConnectors(repo: ConnectorRepo, ctx: ActorCon
       id: entry.id, name: entry.name, publisher: entry.publisher, category: entry.category, status: entry.status, auth: entry.auth, summary: entry.summary, connection: entry.connection,
       state: rowState(row, mode), mode, serverId: row?.id ?? null, toolCount: row?.toolNames.length ?? 0, readOnlyToolCount: row?.readOnlyTools.length ?? 0, lastCheck: lastCheck(row), tools: toolViews(row), activity: row ? activity.get(row.registryName) ?? null : null,
       request: policy?.requestedAt ? { at: policy.requestedAt.toISOString(), note: policy.requestNote, byYou: policy.requestedByUserId === ctx.userId } : null,
+      declined: !policy?.requestedAt && policy?.requestDeclinedAt ? { at: policy.requestDeclinedAt.toISOString(), note: policy.requestDeclineNote ?? null, byYou: policy.requestedByUserId === ctx.userId } : null,
     };
   });
   const custom = rows.filter((r) => !r.catalogId).map((r): CustomServerView => {
@@ -223,7 +229,9 @@ export async function connectCatalogConnector(repo: ConnectorRepo, ctx: ActorCon
     if ((await repo.workspaceMcpServer.count({ where: { organizationId: ctx.organizationId } })) >= MAX_CONNECTED_SERVERS) return { ok: false, error: "connector_limit_reached" };
     row = await repo.workspaceMcpServer.create({ data: { organizationId: ctx.organizationId, registryName: `catalog/${entry.id}`, title: entry.name, version: null, remoteUrl: entry.connection.url, transport: "streamable-http", enabled: false, catalogId: entry.id, authKind: entry.auth, addedByUserId: ctx.userId }, select: serverSelect });
   }
-  return connectRow(repo, ctx, row, input.token, deps, { connector: entry.id }, entry.auth !== "none");
+  const result = await connectRow(repo, ctx, row, input.token, deps, { connector: entry.id }, entry.auth !== "none");
+  if (result.ok && result.status === "connected") await fulfilRequest(repo, ctx.organizationId, entry, deps).catch(() => {});
+  return result;
 }
 
 function customRegistryName(url: URL): string {
@@ -308,10 +316,47 @@ export async function requestConnector(repo: ConnectorRepo, ctx: ActorContext, i
   await repo.workspaceConnectorPolicy.upsert({
     where: { organizationId_connectorKey: { organizationId: ctx.organizationId, connectorKey: entry.id } },
     create: { organizationId: ctx.organizationId, connectorKey: entry.id, mode: DEFAULT_CONNECTOR_MODE, requestedByUserId: ctx.userId, requestedAt: new Date(), requestNote: note },
-    update: { requestedByUserId: ctx.userId, requestedAt: new Date(), requestNote: note },
+    update: { requestedByUserId: ctx.userId, requestedAt: new Date(), requestNote: note, requestDeclinedAt: null, requestDeclineNote: null },
   });
   await deps.audit("connector.request", `connector:${entry.id}`, { connector: entry.id, hasNote: note !== null });
   return { ok: true };
+}
+
+const cleanNote = (value: unknown) => (typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 280) || null : null);
+
+/** An owner or admin declines a member's open request, with an optional note the requester sees and gets by email. */
+export async function declineRequest(repo: ConnectorRepo, ctx: ActorContext, input: { connectorId: string; note?: unknown }, deps: ServiceDeps): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!ctx.canManage) return { ok: false, error: "workspace_admin_required" };
+  const entry = findConnector(input.connectorId);
+  if (!entry) return { ok: false, error: "connector_unknown" };
+  const policy = await repo.workspaceConnectorPolicy.findFirst({ where: { organizationId: ctx.organizationId, connectorKey: entry.id } });
+  if (!policy?.requestedAt) return { ok: false, error: "request_not_found" };
+  const note = cleanNote(input.note);
+  await repo.workspaceConnectorPolicy.upsert({
+    where: { organizationId_connectorKey: { organizationId: ctx.organizationId, connectorKey: entry.id } },
+    create: { organizationId: ctx.organizationId, connectorKey: entry.id, mode: policy.mode },
+    update: { requestedAt: null, requestNote: null, requestDeclinedAt: new Date(), requestDeclineNote: note, updatedByUserId: ctx.userId },
+  });
+  await deps.audit("connector.request", `connector:${entry.id}`, { connector: entry.id, decision: "declined", hasNote: note !== null });
+  if (policy.requestedByUserId && deps.notify) {
+    await deps.notify(ctx.organizationId, policy.requestedByUserId, `Your request for ${entry.name} was declined`, `An owner or admin declined your request to connect ${entry.name} for the V19 Agent.${note ? `\n\nTheir note: ${note}` : ""}\n\nYou can ask again from Apps & Skills → Connectors.`).catch(() => {});
+  }
+  return { ok: true };
+}
+
+/** After an admin connects a requested connector: close the request and tell the person who asked. */
+async function fulfilRequest(repo: ConnectorRepo, organizationId: string, entry: ConnectorCatalogEntry, deps: Pick<ServiceDeps, "audit" | "notify">): Promise<void> {
+  const policy = await repo.workspaceConnectorPolicy.findFirst({ where: { organizationId, connectorKey: entry.id } });
+  if (!policy?.requestedAt) return;
+  await repo.workspaceConnectorPolicy.upsert({
+    where: { organizationId_connectorKey: { organizationId, connectorKey: entry.id } },
+    create: { organizationId, connectorKey: entry.id, mode: policy.mode },
+    update: { requestedAt: null, requestNote: null, requestDeclinedAt: null, requestDeclineNote: null },
+  });
+  await deps.audit("connector.request", `connector:${entry.id}`, { connector: entry.id, decision: "connected" });
+  if (policy.requestedByUserId && deps.notify) {
+    await deps.notify(organizationId, policy.requestedByUserId, `${entry.name} is connected`, `An owner or admin connected ${entry.name}, which you asked for. The V19 Agent can use it within the rule they set.`).catch(() => {});
+  }
 }
 
 /** Completes a browser sign-in. Found only by the hash of its unguessable state; expires after 10 minutes. */
@@ -332,5 +377,9 @@ export async function completeOAuthCallback(repo: ConnectorRepo, input: { state:
   const result = await (deps.check ?? checkMcpServer)(row.remoteUrl, { authorization: authorizationHeader(finished.credential) ?? undefined });
   await storeCheck(repo, ctx, row, result, finished.credential, "oauth");
   await deps.audit(row.organizationId, row.id, { step: "sign_in_finished", outcome: result.outcome, tools: result.tools.length }, result.outcome === "ok" ? "success" : "failure");
+  const entry = row.catalogId ? findConnector(row.catalogId) : undefined, orgId = row.organizationId;
+  if (result.outcome === "ok" && entry) {
+    await fulfilRequest(repo, orgId, entry, { notify: deps.notify, audit: async (_kind, _ref, detail) => deps.audit(orgId, row.id, { step: "request_closed", ...detail }, "success") }).catch(() => {});
+  }
   return result.outcome === "ok" ? { ok: true, title: row.title } : { ok: false, error: `check_${result.outcome}` };
 }

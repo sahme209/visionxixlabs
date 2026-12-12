@@ -13,20 +13,26 @@ export interface AttentionConnector {
   id: string; name: string; state: ConnectorStateId; connection: { kind: string };
   lastCheck?: AttentionCheck | null; request: { at: string; note: string | null; byYou: boolean } | null;
   activity?: { failingStreak: number; recent: ReadonlyArray<{ reason: string | null }> } | null;
+  declined?: { at: string; note: string | null; byYou: boolean } | null;
 }
 export interface AttentionCustom { id: string; title: string; state: ConnectorStateId; lastCheck?: AttentionCheck | null; activity?: AttentionConnector["activity"] }
 
 /** The Agent's latest calls in a row that failed before a connector shows under Needs you. */
 export const FAILING_STREAK = 3;
 
-export type AttentionKind = "broken" | "failing" | "sign_in" | "request" | "your_request";
+export type AttentionKind = "broken" | "failing" | "sign_in" | "request" | "your_request" | "declined";
 export interface AttentionItem {
   key: string; kind: AttentionKind; tone: "urgent" | "waiting" | "info";
   /** Catalog id, or the custom server id when `custom` is true. */
   id: string; custom: boolean; title: string; reason: string;
   /** The one button next to the item; null when the person reading can't act on it. */
   action: { kind: "connect" | "open"; label: string } | null;
+  /** A second, quieter choice: an admin can decline a request instead of connecting it. */
+  secondary?: { kind: "decline"; label: string };
 }
+
+/** How long a member sees that an admin declined their request. */
+const DECLINED_SHOWN_MS = 14 * 86_400_000;
 
 const BROKEN_REASON: Record<string, string> = {
   needs_credentials: "Its sign-in expired or the token was revoked.",
@@ -40,7 +46,7 @@ export function brokenReason(check: AttentionCheck | null | undefined): string {
   return (check?.outcome && BROKEN_REASON[check.outcome]) || "The last check failed.";
 }
 
-export function connectorAttention(input: { connectors: readonly AttentionConnector[]; custom?: readonly AttentionCustom[]; canManage: boolean }): AttentionItem[] {
+export function connectorAttention(input: { connectors: readonly AttentionConnector[]; custom?: readonly AttentionCustom[]; canManage: boolean; now?: number }): AttentionItem[] {
   const { canManage } = input;
   const items: AttentionItem[] = [];
   const fix = canManage ? "" : " An owner or admin can reconnect it.";
@@ -62,13 +68,17 @@ export function connectorAttention(input: { connectors: readonly AttentionConnec
       if (canManage) items.push({
         key: `request:${c.id}`, kind: "request", tone: "waiting", id: c.id, custom: false,
         title: `${c.request.byYou ? "You" : "A teammate"} asked for ${c.name}`, reason: `Requested ${c.request.at.slice(0, 10)}.${note}`,
-        action: { kind: "connect", label: `Connect ${c.name}` },
+        action: { kind: "connect", label: `Connect ${c.name}` }, secondary: { kind: "decline", label: "Decline" },
       });
       else if (c.request.byYou) items.push({
         key: `your_request:${c.id}`, kind: "your_request", tone: "info", id: c.id, custom: false,
         title: `You asked for ${c.name}`, reason: `Waiting for an owner or admin since ${c.request.at.slice(0, 10)}.`, action: null,
       });
     }
+    else if (!canManage && c.declined?.byYou && c.state === "not_connected" && (input.now ?? Date.now()) - Date.parse(c.declined.at) < DECLINED_SHOWN_MS) items.push({
+      key: `declined:${c.id}`, kind: "declined", tone: "info", id: c.id, custom: false,
+      title: `Your request for ${c.name} was declined`, reason: c.declined.note ? `The admin's note: “${c.declined.note}”` : "No note was added. You can ask again with more detail.", action: null,
+    });
   }
   for (const s of input.custom ?? []) {
     if (s.state === "needs_reconnect") items.push({
@@ -78,7 +88,7 @@ export function connectorAttention(input: { connectors: readonly AttentionConnec
     });
     else if (s.state === "connected" && (s.activity?.failingStreak ?? 0) >= FAILING_STREAK) items.push(failing(s.id, true, s.title, s.activity!, canManage, { kind: "open", label: "Show" }));
   }
-  const rank: Record<AttentionKind, number> = { broken: 0, failing: 1, sign_in: 2, request: 3, your_request: 4 };
+  const rank: Record<AttentionKind, number> = { broken: 0, failing: 1, sign_in: 2, request: 3, your_request: 4, declined: 5 };
   return items.sort((a, b) => rank[a.kind] - rank[b.kind] || a.title.localeCompare(b.title));
 }
 

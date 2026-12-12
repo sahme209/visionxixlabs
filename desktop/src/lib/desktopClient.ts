@@ -129,6 +129,7 @@ export interface MarketplaceConnector {
   id: string; name: string; publisher: string; category: string; status: "tested" | "official" | "community"; auth: "oauth" | "token" | "none"; summary: string;
   connection: ConnectorConnection; state: ConnectorState; mode: ConnectorMode; serverId: string | null; toolCount: number; readOnlyToolCount: number;
   lastCheck: ConnectorLastCheck | null; tools?: ConnectorToolView[]; activity?: ConnectorActivityView | null; request: { at: string; note: string | null; byYou: boolean } | null;
+  declined?: { at: string; note: string | null; byYou: boolean } | null;
 }
 /** One tool on a connected server: On follows the connector's rule, Ask waits for a person, Off can't be called. */
 /** The Agent's last 7 days of calls through one connector (no arguments). */
@@ -142,6 +143,7 @@ export type ConnectorActionInput =
   | { action: "disconnect"; serverId: string }
   | { action: "set_mode"; key: string; mode: ConnectorMode }
   | { action: "tool_rule"; serverId: string; tool: string; rule: "on" | "ask" | "off" }
+  | { action: "decline"; connectorId: string; note?: string }
   | { action: "request"; connectorId: string; note?: string };
 export type ConnectorActionResult =
   | { status: "connected"; serverId: string; tools: number; readOnlyTools: number }
