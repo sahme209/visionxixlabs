@@ -6,10 +6,13 @@
  * writes fail. This kernel reads the SQL text of the migration files in the diff (added lines only) and
  * sorts every statement into one of those outcomes, with the safer way to write it.
  *
- * Honesty rules: it reads SQL only, never runs it, and never claims "safe". A file it cannot read (code
- * migrations, text GitHub left out) is "not checked", and a statement it does not recognise is "unknown";
- * neither is ever counted as harmless. Postgres and MySQL spellings are covered; other dialects may show
- * as unknown. Pure: no I/O and no clock.
+ * Migrations written as code (Rails, Django, Alembic, Knex, Sequelize, TypeORM, Laravel, EF Core, Ecto, Go,
+ * JDBC, Liquibase) are read by pattern in ./codeMigrations.ts and sorted the same way.
+ *
+ * Honesty rules: it never runs anything and never claims "safe". A file it cannot read (text GitHub left
+ * out, an edited code migration, a form it does not know) is "not checked", and a statement it does not
+ * recognise is "unknown"; neither is ever counted as harmless. Postgres and MySQL spellings are covered;
+ * other dialects may show as unknown. Pure: no I/O and no clock.
  */
 
 export type UndoKind = "safe" | "tightens" | "rewrites" | "renames" | "destroys" | "unknown";
@@ -35,6 +38,10 @@ export interface UndoFile {
   state: "read" | "not_checked";
   /** Why it was not checked, or a warning about a file that was. */
   note: string | null;
+  /** How it was read. "pattern": a migration written as code, where V19 recognises the framework's own calls only. */
+  readAs?: "sql" | "pattern";
+  /** The framework a code migration was read as (Rails, Django, ...). */
+  framework?: string | null;
   /** An existing migration had lines removed or changed: databases that already ran it will not run the new text. */
   edited: boolean;
   statements: number;
@@ -58,6 +65,8 @@ export interface UndoInputFile {
   patch: string | null;
 }
 
+import { isChangelogPath, readCodeMigration } from "./codeMigrations";
+
 const CODE_EXT = /\.(ts|js|mjs|cjs|rb|py|go|java|kt|cs|php|ex|exs|scala)$/i;
 const MIGRATION_DIR = /(^|\/)(migrations?|migrate|db\/migrate|flyway|liquibase|alembic\/versions|schema_migrations)\//i;
 const SEVERITY: UndoKind[] = ["destroys", "renames", "rewrites", "tightens", "unknown", "safe"];
@@ -68,6 +77,9 @@ export function isMigrationPath(path: string): boolean {
   const p = path.toLowerCase();
   if (/(^|\/)(__tests__|tests?|spec|fixtures?|seeds?)\//.test(p)) return false;
   const base = p.split("/").pop() ?? p;
+  // EF Core writes a designer file and a model snapshot beside each migration; neither changes the database.
+  if (/\.designer\.cs$|modelsnapshot\.cs$/.test(base) || base === "__init__.py") return false;
+  if (isChangelogPath(p)) return true;
   if (p.endsWith(".sql")) return MIGRATION_DIR.test(p) || /^v\d+(_\d+)*__.+\.sql$/.test(base) || /^(u|r)\d*__/.test(base) || base === "migration.sql" || base.includes("migrat");
   return MIGRATION_DIR.test(p) && CODE_EXT.test(p);
 }
@@ -123,7 +135,7 @@ function topLevelCommas(s: string): string[] {
   return parts;
 }
 
-type Classified = { kind: UndoKind; object: string | null; why: string; saferWay: string | null };
+export type Classified = { kind: UndoKind; object: string | null; why: string; saferWay: string | null };
 
 function alterAction(table: string, action: string): Classified {
   const a = action.replace(/\s+/g, " ").trim();
@@ -184,6 +196,11 @@ export function classifyStatement(statement: string): Classified[] {
   return [{ kind: "unknown", object: null, why: "V19 could not tell what this statement does. Check it by hand.", saferWay: null }];
 }
 
+/** SQL found inside a code migration's plain strings, statement by statement. */
+function sqlReader(sql: string): Array<Classified & { statement: string; line: number }> {
+  return splitStatements(sql).flatMap((st) => classifyStatement(st.text).map((c) => ({ ...c, statement: clip(st.text), line: st.line })));
+}
+
 const short = (sha: string | null | undefined) => (sha ? sha.slice(0, 7) : "the live commit");
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -193,20 +210,30 @@ export function checkUndo(input: { files: UndoInputFile[]; base: string | null }
   if (!migrations.length) return null;
   const files: UndoFile[] = []; const all: UndoFinding[] = [];
   for (const f of migrations) {
-    if (!f.path.toLowerCase().endsWith(".sql")) { files.push({ path: f.path, state: "not_checked", note: "A migration written as code. V19 reads SQL migrations only, so check this one by hand.", edited: false, statements: 0 }); continue; }
-    if (f.patch === null || f.patch === undefined) { files.push({ path: f.path, state: "not_checked", note: "V19 did not get this file's text (it may be too large), so it could not read it.", edited: false, statements: 0 }); continue; }
+    if (f.patch === null || f.patch === undefined) { files.push({ path: f.path, state: "not_checked", note: "GitHub did not include this file's text (it may be too large), so V19 could not read it.", edited: false, statements: 0 }); continue; }
     const { text, edited } = addedText(f.patch);
+    const isEdit = edited && f.status !== "added";
+    if (!f.path.toLowerCase().endsWith(".sql")) {
+      // A migration written as code. Only a file the release adds whole is read: in an edited file V19 sees
+      // loose lines and cannot tell the way up from the way down.
+      if (isEdit) { files.push({ path: f.path, state: "not_checked", note: "An existing migration written as code was changed. V19 sees only the changed lines, so it can't tell what the migration does now. Databases that already ran it will not run the new text.", edited: true, statements: 0 }); continue; }
+      const read = readCodeMigration(f.path, text, sqlReader);
+      if (!read.framework || !read.ops.length) { files.push({ path: f.path, state: "not_checked", note: read.framework ? `V19 read this as a ${read.framework} migration and recognised no schema change in it. Check it by hand.` : "A migration in a form V19 does not read. Check it by hand.", edited: false, statements: 0, framework: read.framework }); continue; }
+      for (const op of read.ops) all.push({ file: f.path, line: op.line, kind: op.kind, statement: op.statement, object: op.object, why: op.why, saferWay: op.saferWay });
+      files.push({ path: f.path, state: "read", readAs: "pattern", framework: read.framework, note: `Read by pattern as a ${read.framework} migration: V19 recognises the framework's own calls. Helpers, loops and conditions are not followed.`, edited: false, statements: read.ops.length });
+      continue;
+    }
     const statements = splitStatements(text);
     let count = 0;
     for (const st of statements) for (const c of classifyStatement(st.text)) { count += 1; all.push({ file: f.path, line: st.line, kind: c.kind, statement: clip(st.text), object: c.object, why: c.why, saferWay: c.saferWay }); }
-    const isEdit = edited && f.status !== "added";
-    files.push({ path: f.path, state: "read", note: isEdit ? "An existing migration was changed. Databases that already ran it will not run the new text, so environments can end up different." : null, edited: isEdit, statements: count });
+    files.push({ path: f.path, state: "read", readAs: "sql", note: isEdit ? "An existing migration was changed. Databases that already ran it will not run the new text, so environments can end up different." : null, edited: isEdit, statements: count });
   }
   const counts = { safe: 0, tightens: 0, rewrites: 0, renames: 0, destroys: 0, unknown: 0 } as Record<UndoKind, number>;
   for (const f of all) counts[f.kind] += 1;
   const findings = all.filter((f) => f.kind !== "safe").sort((a, b) => SEVERITY.indexOf(a.kind) - SEVERITY.indexOf(b.kind));
   const unread = files.filter((f) => f.state === "not_checked").length;
   const edited = files.some((f) => f.edited);
+  const byPattern = files.some((f) => f.readAs === "pattern");
   const base = short(input.base);
   const first = findings[0];
   let verdict: UndoVerdict; let sentence: string;
@@ -224,8 +251,9 @@ export function checkUndo(input: { files: UndoInputFile[]; base: string | null }
     sentence = `V19 could not read ${[counts.unknown ? plural(counts.unknown, "statement") : null, unread ? plural(unread, "migration file") : null].filter(Boolean).join(" and ")}${counts.safe ? `; the rest only add things` : ""}. Check ${counts.unknown + unread === 1 ? "it" : "them"} by hand before relying on Roll back.`;
   } else {
     verdict = "additive";
-    sentence = `The migrations only add things (${plural(counts.safe, "statement")}), so ${base} should still run against the new schema. V19 read the SQL; it did not run it.`;
+    sentence = `The migrations only add things (${plural(counts.safe, "statement")}), so ${base} should still run against the new schema. V19 read the ${byPattern ? "migrations" : "SQL"}; it did not run ${byPattern ? "them" : "it"}.`;
   }
+  if (byPattern) sentence += " Migrations written as code are read by pattern, so anything built in helper code is not seen.";
   if (verdict !== "unclear" && verdict !== "not_checked" && (counts.unknown > 0 || unread > 0)) sentence += ` V19 could not read ${plural(counts.unknown + unread, "part")}; check by hand.`;
   if (edited) sentence += " An already-applied migration was edited too.";
   return { verdict, files, findings, counts, sentence };

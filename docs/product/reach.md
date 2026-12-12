@@ -246,11 +246,41 @@ code that reads or writes it will fail, and the data in it is gone." The close-u
 file and line and the safer way (add first, remove in a later release). The result is part of the reach snapshot
 and digest, so it is recorded with the decision.
 
-Honesty: it never says "safe". A migration written as code (Rails, Alembic, Knex), a file GitHub sent without
-text, and a statement it does not recognise are counted as not checked, never as harmless, and are named in the
-sentence. It reads Postgres and MySQL spellings; other dialects may show as not recognised. Editing a migration
-that already exists is flagged too, because databases that ran it will not run the new text. It is evidence for
-the approver, never a block.
+### Migrations written as code (December 12, 2026)
+
+Most teams never write a `.sql` migration by hand, so the Undo check also reads migrations written as code
+(`lib/undoCheck/codeMigrations.ts`) and sorts what it finds into the same kinds:
+
+| Written with | What V19 recognises |
+|---|---|
+| Rails, Ecto | `remove_column`, `drop_table`, `rename_column`, `rename_table`, `change_column`, `change_column_null`, required `add_column` with no default, `change_table` / `alter table` blocks, unique indexes and constraints, `update_all`, `delete_all`, `execute` |
+| Django | `RemoveField`, `DeleteModel`, `RenameField`, `RenameModel`, `AlterField`, `AddField` without `null=True` or `db_default`, `AddConstraint`, `RunSQL`, `RunPython` (listed as not read) |
+| Alembic | `op.drop_column`, `op.drop_table`, `op.rename_table`, `op.alter_column` (rename, type, `nullable=False`), required `op.add_column`, `batch_alter_table` blocks, constraints, `op.execute` |
+| Knex, Kysely | `dropTable`, `dropColumn`, `renameColumn`, `renameTable`, `.alter()`, `.notNullable()` with no default in `alterTable`, `.unique()`, `raw` |
+| Sequelize, TypeORM | `removeColumn`, `dropTable`, `renameColumn`, `changeColumn`, required `addColumn`, `bulkDelete`, `bulkUpdate`, and the SQL inside `queryRunner.query(...)` and `sequelize.query(...)` |
+| Laravel | `Schema::drop`, `dropColumn`, `renameColumn`, `->change()`, a new column in `Schema::table` with no `nullable()` or `default()`, `DB::statement` |
+| EF Core | `DropColumn`, `DropTable`, `RenameColumn`, `RenameTable`, `AlterColumn`, required `AddColumn` with no default, `Sql(...)` |
+| Go, Java, Kotlin, Scala | the SQL inside `Exec` / `ExecContext` / `execute` / `executeUpdate` strings |
+| Liquibase XML and YAML | `dropColumn`, `dropTable`, `renameColumn`, `renameTable`, `modifyDataType`, `addNotNullConstraint`, constraints, `sql`, `delete`, `update` |
+
+How it reads them, and where it stops:
+
+- Only the way up is read: `up`, `upgrade` or `change`. The `down` part and Liquibase `<rollback>` blocks are
+  left out, so a `drop_table` that only undoes the migration is not counted.
+- SQL inside a plain string goes to the SQL reader. SQL put together when the migration runs (an interpolated
+  or joined string, a variable) is listed as not recognised.
+- It reads by pattern. Helpers, loops and conditions are not followed, so every file read this way is marked
+  "read by pattern" and the sentence ends "Migrations written as code are read by pattern, so anything built in
+  helper code is not seen." An all-additive result still says only "should still run".
+- Only a migration the release adds whole is read. An existing code migration that was edited, a file where
+  V19 recognises no schema change (a Mongo script, a data backfill class), EF Core designer files and model
+  snapshots aside, and a form it does not know are "not checked", never harmless.
+
+Honesty: it never says "safe". A file GitHub sent without text, an edited code migration, a migration V19
+recognises nothing in and a statement it does not recognise are counted as not checked, never as harmless, and
+are named in the sentence. It reads Postgres and MySQL spellings; other dialects may show as not recognised.
+Editing a migration that already exists is flagged too, because databases that ran it will not run the new text.
+It is evidence for the approver, never a block.
 
 An empty lane says it found nothing on record ("No V19 secret is handed to it here"), never that nothing
 is affected. When the diff cannot be read the code lane says why (GitHub or V19 Code not connected, no live
