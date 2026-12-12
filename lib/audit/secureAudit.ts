@@ -87,6 +87,7 @@ export type AuditAction =
   | "hosted_runner.machine_started"
   | "hosted_runner.machine_removed"
   | "hosted_runner.run_charged"
+  | "hosted_runner.run_started"
   // Copilot
   | "copilot.query"
   | "copilot.blocked"
