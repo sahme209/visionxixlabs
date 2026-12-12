@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { DAY_STATE_LABEL, dayElapsedHours, type DayBar, type DayState } from "@/lib/status/statusHistory";
 import { loadPublicWatchPage } from "@/lib/watch/watchStatusPage";
+import { IMPACT_LABEL, STATE_LABEL, type PublicIncident } from "@/lib/watch/watchPageIncidents";
+import { SubscribeForm } from "./SubscribeForm";
 
 export const dynamic = "force-dynamic";
 
@@ -28,8 +30,29 @@ function Bars({ bars, label, now }: { bars: readonly DayBar[]; label: string; no
   );
 }
 
-export default async function WatchStatusPage({ params }: { params: Promise<{ slug: string }> }) {
+const when = (iso: string) => `${iso.slice(0, 16).replace("T", " ")} UTC`;
+const SUBSCRIPTION_NOTE: Record<string, string> = { confirmed: "You're subscribed. You'll get an email when an incident is posted or updated.", unsubscribed: "You're unsubscribed. No more incident emails from this page." };
+
+function Incident({ i }: { i: PublicIncident }) {
+  return (
+    <li id={`incident-${i.id}`} className={`rounded-2xl border p-5 ${i.resolvedAt ? "border-white/8 bg-white/[0.02]" : i.impact === "major" ? "border-rose-400/40 bg-rose-400/[0.05]" : "border-white/20 bg-white/[0.04]"}`}>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="text-[15px] font-medium">{i.title}</h3>
+        <span className="text-xs text-zinc-400">{i.resolvedAt ? `Resolved ${when(i.resolvedAt)}` : `${IMPACT_LABEL[i.impact]} impact · ${STATE_LABEL[i.state]}`}</span>
+      </div>
+      {i.services.length > 0 && <p className="mt-1 text-xs text-zinc-500">Affects {i.services.join(", ")}</p>}
+      <ol className="mt-3 space-y-2 text-sm">
+        {[...i.updates].reverse().map((u) => (
+          <li key={u.at}><span className="font-medium text-zinc-200">{STATE_LABEL[u.state]}</span> <span className="text-xs text-zinc-500">{when(u.at)}</span><p className="mt-0.5 whitespace-pre-line text-zinc-300">{u.body}</p></li>
+        ))}
+      </ol>
+    </li>
+  );
+}
+
+export default async function WatchStatusPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ subscription?: string }> }) {
   const { slug } = await params;
+  const note = SUBSCRIPTION_NOTE[(await searchParams).subscription ?? ""];
   const page = await loadPublicWatchPage(slug).catch(() => null);
   if (!page) notFound();
   const now = new Date(page.generatedAt);
@@ -40,6 +63,9 @@ export default async function WatchStatusPage({ params }: { params: Promise<{ sl
         <p className="mt-6 flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.03] px-5 py-4 text-lg">
           <span aria-hidden className={`h-2.5 w-2.5 rounded-full ${DOT[page.overall]}`} />{HEADLINE[page.overall]}
         </p>
+        {note && <p role="status" className="mt-4 text-sm text-zinc-300">{note}</p>}
+        {page.incidents === null && <p className="mt-4 text-sm text-zinc-400">Posted incidents couldn&apos;t be read right now. The measurements below are current.</p>}
+        {page.incidents && page.incidents.open.length > 0 && <ul className="mt-6 space-y-4" aria-label="Open incidents">{page.incidents.open.map((i) => <Incident key={i.id} i={i} />)}</ul>}
         <ul className="mt-8 space-y-6">
           {page.components.map((c) => (
             <li key={c.name} className="rounded-2xl border border-white/8 bg-white/[0.02] p-5">
@@ -56,6 +82,17 @@ export default async function WatchStatusPage({ params }: { params: Promise<{ sl
             </li>
           ))}
         </ul>
+        {page.incidents && page.incidents.past.length > 0 && (
+          <section className="mt-10">
+            <h2 className="text-lg font-medium">Past incidents</h2>
+            <ul className="mt-3 space-y-4">{page.incidents.past.map((i) => <Incident key={i.id} i={i} />)}</ul>
+          </section>
+        )}
+        <section className="mt-10">
+          <h2 className="text-sm font-medium text-zinc-300">Get incident updates</h2>
+          <div className="mt-2"><SubscribeForm slug={slug} /></div>
+          <p className="mt-2 text-xs text-zinc-500">Or follow the <a href={`/watch/${slug}/feed.xml`} className="underline">Atom feed</a>.</p>
+        </section>
         <p className="mt-10 text-xs leading-5 text-zinc-500">Measured from outside every few minutes. An hour with no check counts as not checked, never as operational. Updated {page.generatedAt.slice(0, 16).replace("T", " ")} UTC. Status page by V19 Watch.</p>
       </div>
     </main>

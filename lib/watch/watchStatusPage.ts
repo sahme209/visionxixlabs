@@ -8,11 +8,13 @@ import { prisma } from "@/lib/db";
 import { dailyBars, uptimeWindowsText, windowUptime, type DayBar } from "@/lib/status/statusHistory";
 import { componentStatus, hourVerdictsFromCounts, worstVerdict, type WatchVerdict } from "./watchKernel";
 import { serviceHealth } from "./watchStore";
+import { loadPublicIncidents } from "./watchPageIncidentStore";
+import { headlineWithIncidents, type PublicIncident } from "./watchPageIncidents";
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,46}[a-z0-9]$/;
 
 export interface PublicWatchComponent { name: string; status: ReturnType<typeof componentStatus>; bars: DayBar[]; uptime90: number | null; uptime30: number | null; uptimeText: string | null }
-export interface PublicWatchPage { title: string; overall: ReturnType<typeof componentStatus>; components: PublicWatchComponent[]; generatedAt: string }
+export interface PublicWatchPage { title: string; overall: ReturnType<typeof componentStatus>; components: PublicWatchComponent[]; generatedAt: string; incidents: { open: PublicIncident[]; past: PublicIncident[] } | null }
 
 export async function loadPublicWatchPage(slug: string, now = new Date()): Promise<PublicWatchPage | null> {
   if (!SLUG_RE.test(slug)) return null;
@@ -33,5 +35,8 @@ export async function loadPublicWatchPage(slug: string, now = new Date()): Promi
     verdicts.push(verdict);
     return { name: s.name, status: componentStatus(verdict), bars, uptime90: windowUptime(bars, now, 90).operationalPercent, uptime30: windowUptime(bars, now, 30).operationalPercent, uptimeText: windowUptime(bars, now, 90).operationalPercent === null ? null : uptimeWindowsText(bars, now, [30, 90]) };
   }));
-  return { title: page.title, overall: componentStatus(worstVerdict(verdicts)), components, generatedAt: now.toISOString() };
+  const incidents = await loadPublicIncidents(page.id, new Map(ordered.map((s) => [s.id, s.name])), now);
+  // An open incident a person posted outranks a green measurement: the headline never says "all operational" under it.
+  const overall = headlineWithIncidents(componentStatus(worstVerdict(verdicts)), incidents?.open ?? []);
+  return { title: page.title, overall, components, generatedAt: now.toISOString(), incidents };
 }
