@@ -35,7 +35,7 @@ describe("canonical customer billing evidence", () => {
     expect(value("Members")).toBe("3");
     expect(value("Deployment records this month")).toBe("2");
     expect(value("Included AI allowance remaining")).toBe("$204.70");
-    expect(value("Gateway calls")).toBe("2");
+    expect(value("AI requests")).toBe("2");
     expect(screen.getByText("$0.30 settled")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(io.members).toHaveBeenCalledWith({ where: { organizationId: "org_evidence", acceptedAt: { not: null } } });
@@ -48,9 +48,9 @@ describe("canonical customer billing evidence", () => {
     expect(screen.getByRole("alert")).toBeTruthy();
     expect(value("Members")).toBe("Unavailable");
     expect(value("Included AI allowance remaining")).toBe(["usage", "purchases"].includes(boundary) ? "Unavailable" : "$204.70");
-    expect(value("Gateway calls")).toBe("Unavailable");
+    expect(value("AI requests")).toBe("Unavailable");
     expect(value("Input tokens")).toBe("Unavailable");
-    expect(value("Applied paid top-ups")).toBe(["usage", "purchases"].includes(boundary) ? "Unavailable" : "$5.00");
+    expect(value("Credit bought and added")).toBe(["usage", "purchases"].includes(boundary) ? "Unavailable" : "$5.00");
     expect(screen.getByText("Settled amount unavailable")).toBeTruthy();
     expect(screen.getByText("Credit transactions are unavailable.")).toBeTruthy();
     expect(screen.queryByText(/No credit transactions recorded/)).toBeNull();
@@ -67,7 +67,7 @@ describe("canonical customer billing evidence", () => {
     expect(screen.queryByText(/unlimited/)).toBeNull();
     expect(screen.getByRole("alert")).toBeTruthy();
     expect(value("Included AI allowance remaining")).toBe("$204.70");
-    expect(value("Gateway calls")).toBe("2");
+    expect(value("AI requests")).toBe("2");
   });
 
   it("distinguishes a real absent plan from a plan-only storage failure", async () => {
@@ -82,7 +82,7 @@ describe("canonical customer billing evidence", () => {
     expect(screen.getByRole("alert")).toBeTruthy();
     expect(value("Included AI allowance remaining")).toBe("Unavailable");
     expect(value("Members")).toBe("3");
-    expect(value("Gateway calls")).toBe("2");
+    expect(value("AI requests")).toBe("2");
     expect(screen.getByText("$0.30 settled")).toBeTruthy();
     expect(screen.queryByText(/listed plan and paid top-ups/)).toBeNull();
     expect(screen.queryByText(/private database/)).toBeNull();
@@ -103,9 +103,9 @@ describe("canonical customer billing evidence", () => {
     io.pending.mockResolvedValue(0);
     io.purchases.mockResolvedValue([]);
     render(await Page({}));
-    expect(value("Gateway calls")).toBe("0");
+    expect(value("AI requests")).toBe("0");
     expect(value("Input tokens")).toBe("0");
-    expect(value("Applied paid top-ups")).toBe("$0.00");
+    expect(value("Credit bought and added")).toBe("$0.00");
     expect(screen.getByText("$0.00 settled")).toBeTruthy();
     expect(screen.getByText("No credit transactions recorded.")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
@@ -127,8 +127,8 @@ describe("current enforced AI allowance in the real server page", () => {
     render(await Page({}));
     expect(value("Included AI allowance remaining")).toBe("$187.20");
     expect(screen.getByText(/\$200.00 current account allowance/)).toBeTruthy();
-    expect(screen.getByText(/\$12.50 held for unresolved requests/)).toBeTruthy();
-    expect(screen.getByText(/not spend authorization/)).toBeTruthy();
+    expect(screen.getByText(/\$12.50 held for requests still running/)).toBeTruthy();
+    expect(screen.getByText(/spending safeguards still apply/)).toBeTruthy();
     expect(screen.queryByText(/\$30.00 listed plan/)).toBeNull();
   });
   it("shows the existing no-plan $25 reservation baseline without granting a paid plan", async () => {
@@ -136,7 +136,7 @@ describe("current enforced AI allowance in the real server page", () => {
     render(await Page({}));
     expect(value("Included AI allowance remaining")).toBe("$24.70");
     expect(screen.getByRole("heading", { name: "Free" })).toBeTruthy();
-    expect(screen.getByText(/Current reservation policy: hard stop/)).toBeTruthy();
+    expect(screen.getByText(/AI requests stop until you add credit/)).toBeTruthy();
   });
   it("uses net current and permanent paid credits without counting refunded credits", async () => {
     io.purchases.mockImplementation(async q => q.select?.id ? [] : [
@@ -144,22 +144,22 @@ describe("current enforced AI allowance in the real server page", () => {
       { sku: "permanent", status: "paid", appliedAt: new Date("2026-10-01T00:00:00Z"), validFor: "permanent", deliveredAICreditsCents: 200, reversedAICreditsCents: 0, deliveredSeats: 0, deliveredConnectors: 0 },
     ]);
     render(await Page({}));
-    expect(value("Applied paid top-ups")).toBe("$8.00");
+    expect(value("Credit bought and added")).toBe("$8.00");
     expect(value("Included AI allowance remaining")).toBe("$207.70");
   });
   it("never turns a missing hold ledger into an available balance", async () => {
     io.holds.mockRejectedValue(new Error("private storage outage"));
     render(await Page({}));
     expect(value("Included AI allowance remaining")).toBe("Unavailable");
-    expect(value("Gateway calls")).toBe("2");
+    expect(value("AI requests")).toBe("2");
     expect(screen.getByRole("alert")).toBeTruthy();
   });
   it("shows a prepaid hard stop when the included allowance is exhausted", async () => {
     io.holds.mockResolvedValue({ _sum: { reservedCents: 25000 } });
     render(await Page({}));
     expect(value("Included AI allowance remaining")).toBe("$0.00");
-    expect(screen.getByText(/Current reservation policy: hard stop/)).toBeTruthy();
-    expect(screen.getByText(/not spend authorization/)).toBeTruthy();
+    expect(screen.getByText(/AI requests stop until you add credit/)).toBeTruthy();
+    expect(screen.getByText(/spending safeguards still apply/)).toBeTruthy();
   });
 });
 
@@ -178,7 +178,7 @@ it("treats a spoofed success return as context without changing verified plan or
   expect(screen.getByRole("status").textContent).toContain("A payment counts only once our payment processor confirms it");
   expect(screen.getByRole("heading", { name: "Pro" })).toBeDefined();
   expect(value("Included AI allowance remaining")).toBe("$204.70");
-  expect(value("Applied paid top-ups")).toBe("$5.00");
+  expect(value("Credit bought and added")).toBe("$5.00");
   expect(io.plan).toHaveBeenCalled();
 });
 it.each([undefined, "unknown", ["success"]])("ignores unrecognized billing return context %j", async billing => {
@@ -193,7 +193,7 @@ it("never labels a pending ledger amount as settled debit", async () => {
   render(await Page({}));
   expect(screen.getByText("$0.07 settled")).toBeTruthy();
   expect(screen.queryByText("$10.06 settled")).toBeNull();
-  expect(value("Gateway calls")).toBe("2");
+  expect(value("AI requests")).toBe("2");
   expect(value("Input tokens")).toBe("500");
   expect(io.settled).toHaveBeenCalledWith({ where: { organizationId: "org_evidence", eventKind: "ai_invocation", billingStatus: "settled", createdAt: { gte: expect.any(Date) } }, _sum: { billedCents: true } });
 });
@@ -220,7 +220,7 @@ it("distinguishes requested checkout amounts, verified payment, refund and net A
   expect(detail("partial topup")).toBe("Paid $10.00 · Refunded $2.50 · Credits $15.00");
   expect(detail("refunded topup")).toBe("Paid $10.00 · Refunded $10.00 · Credits $0.00");
   expect(detail("unverified topup")).toBe("Payment confirmation unavailable");
-  expect(value("Applied paid top-ups")).toBe("$35.00");
+  expect(value("Credit bought and added")).toBe("$35.00");
   // The receipt counts only confirmed card payments, net of refunds, and withholds its total when one can't be confirmed.
   const receipt = within(screen.getByRole("region", { name: /receipt$/ }));
   expect(receipt.queryByText("pending topup")).toBeNull();
