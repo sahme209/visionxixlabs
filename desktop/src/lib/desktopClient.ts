@@ -1698,7 +1698,7 @@ export class DesktopClient {
   saveBatchConnection(provider: BatchProviderId, input: { baseUrl: string; token: string; namespace?: string; ca?: string; allowActions?: boolean }): Promise<ApiResult<BatchConnectionState>> { return this.put(`/api/desktop/batch/${provider}/connection`, input); }
   batchJobs(provider: BatchProviderId): Promise<ApiResult<{ provider: BatchProviderId; jobs: BatchSchedulerJob[]; actionsEnabled: boolean; observedAt: string }>> { return this.get(`/api/desktop/batch/${provider}/jobs`); }
   batchRuns(provider: BatchProviderId, jobId: string): Promise<ApiResult<{ provider: BatchProviderId; jobId: string; runs: BatchSchedulerRun[]; observedAt: string }>> { return this.get(`/api/desktop/batch/${provider}/runs?job=${encodeURIComponent(jobId)}`); }
-  batchAction(provider: BatchProviderId, input: { jobId: string; action: BatchSchedulerAction; reason: string }): Promise<ApiResult<{ correlationId: string; runId?: string; paused?: boolean }>> { return this.post(`/api/desktop/batch/${provider}/actions`, input); }
+  batchAction(provider: BatchProviderId, input: { jobId: string; action: BatchSchedulerAction; reason: string; runId?: string }): Promise<ApiResult<{ correlationId: string; runId?: string; paused?: boolean; stopping?: true }>> { return this.post(`/api/desktop/batch/${provider}/actions`, input); }
   batchEvidence(): Promise<ApiResult<{ entries: BatchEvidenceEntry[] }>> { return this.get(`/api/desktop/batch/evidence`); }
   disconnectBatchConnection(provider: BatchProviderId): Promise<ApiResult<{ provider: BatchProviderId; disconnected: boolean }>> { return this.delete(`/api/desktop/batch/${provider}/connection`); }
   listAirflowDags(): Promise<ApiResult<{ dags: AirflowDag[] }>> { return this.get("/api/desktop/airflow/dags"); }
@@ -3596,7 +3596,7 @@ function validOperationUuid(value:string){return typeof value==='string'&&/^[a-f
 
 
 export type BatchProviderId = "prefect" | "dagster" | "argo_workflows" | "control_m" | "databricks" | "kubernetes_cronjobs";
-export type BatchSchedulerAction = "trigger" | "pause" | "resume";
+export type BatchSchedulerAction = "trigger" | "pause" | "resume" | "cancel";
 export interface BatchSchedulerJob { id: string; name: string; paused: boolean | null; canTrigger: boolean; canPause: boolean; detail: string | null; /** Newest run seen with the job list: null = none recently; absent = couldn't be read. */ lastRun?: BatchSchedulerRun | null }
 export interface BatchSchedulerRun { id: string; state: string; normalized: "queued" | "running" | "succeeded" | "failed" | "cancelled" | "unknown"; startedAt: string | null; endedAt: string | null }
 export interface BatchEvidenceEntry { id: string; at: string; provider: string; providerLabel: string; jobId: string; action: BatchSchedulerAction; reason: string | null; actor: string | null; status: "requested" | "completed" | "failed" | "refused" | "unknown"; runId: string | null; errorCode: string | null }

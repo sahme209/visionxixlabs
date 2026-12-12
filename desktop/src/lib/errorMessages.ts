@@ -206,7 +206,7 @@ const MESSAGES: Record<string, string> = {
   governance_enrolled_connection_increase: "Governance is active for this workspace, so new connections wait for a reviewed admission.",
   // Batch schedulers (Control-M, Databricks, Kubernetes CronJobs, Prefect, Dagster, Argo)
   batch_not_connected: "This scheduler isn't connected. Connect it in Apps & Skills → Batch schedulers.",
-  batch_actions_not_allowed: "This scheduler is connected read-only. An owner or admin can allow run now, pause and resume in Apps & Skills → Batch schedulers.",
+  batch_actions_not_allowed: "This scheduler is connected read-only. An owner or admin can allow run now, pause, resume and stopping runs in Apps & Skills → Batch schedulers.",
   batch_action_authority_unavailable: "Your permission to run batch jobs couldn't be confirmed. Nothing was started.",
   batch_connection_changed: "The scheduler connection changed while this was being checked. Nothing was started; refresh and try again.",
   batch_evidence_unavailable: "The evidence record couldn't be written, so nothing was started. Try again shortly.",
@@ -231,9 +231,20 @@ const MESSAGES: Record<string, string> = {
 const OFFLINE = /^(Failed to fetch|Load failed|NetworkError when attempting to fetch resource\.?|The network connection was lost\.?|error sending request.*|The Internet connection appears to be offline\.?)$/i;
 export const OFFLINE_MESSAGE = "V19 couldn't reach its service. Check your connection and try again. Nothing was changed.";
 
+/** Stopping a run on any batch scheduler: the same few outcomes, whichever scheduler said them. */
+const SCHEDULER_STOP = /^(?:prefect|dagster|argo|controlm|databricks|kubernetes)_(run_not_running|run_not_found|cancel_refused|cancel_outcome_unknown)$/;
+const SCHEDULER_STOP_MESSAGES: Record<string, string> = {
+  run_not_running: "That run had already finished, so there was nothing to stop. The runs list is refreshed.",
+  run_not_found: "The scheduler no longer lists that run for this job, so nothing was stopped. Refresh the runs and try again.",
+  cancel_refused: "The scheduler refused to stop that run. Check the run's state in the scheduler.",
+  cancel_outcome_unknown: "The scheduler didn't confirm the stop. Check the run in the scheduler before trying again.",
+};
+
 export function humanError(code: string | null | undefined, fallback: string): string {
   if (!code) return fallback;
   if (MESSAGES[code]) return MESSAGES[code];
+  const stop = SCHEDULER_STOP.exec(code);
+  if (stop) return SCHEDULER_STOP_MESSAGES[stop[1]];
   if (OFFLINE.test(code.trim())) return OFFLINE_MESSAGE;
   // A bare status line ("HTTP 404") says nothing a person can act on.
   if (/^HTTP \d{3}$/.test(code.trim())) return fallback;

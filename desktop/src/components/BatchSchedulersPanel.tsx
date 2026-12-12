@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Pause, Play, RefreshCw, Search } from "lucide-react";
+import { Pause, Play, RefreshCw, Search, Square } from "lucide-react";
 import { desktopClient, type BatchConnectionState, type BatchEvidenceEntry, type BatchProviderId, type BatchSchedulerAction, type BatchSchedulerJob, type BatchSchedulerRun } from "../lib/desktopClient";
 import { ago, BATCH_SCHEDULERS, batchSchedulerInfo, duration, RUN_DOT, RUN_WORD, urgency } from "../lib/batchSchedulers";
 import { humanError } from "../lib/errorMessages";
@@ -10,23 +10,32 @@ import { Notice } from "./Notice";
  * Batches → Other schedulers: every connected scheduler beside Airflow on one
  * board. Jobs whose latest run failed (or ended with an unknown outcome) come
  * first, with the next step beside them; the rest are sorted by how soon they
- * need a person. Run now / pause / resume need a reason and are recorded as
+ * need a person. Run now / pause / resume / stop a run need a reason and are recorded as
  * evidence. Connecting happens in Apps & Skills → Batch schedulers.
  */
 type Load<T> = { state: "loading" } | { state: "ready"; data: T } | { state: "unavailable"; error?: string };
 type JobsData = { jobs: BatchSchedulerJob[]; actionsEnabled: boolean };
-type Review = { provider: BatchProviderId; job: BatchSchedulerJob; action: BatchSchedulerAction };
+type Review = { provider: BatchProviderId; job: BatchSchedulerJob; action: BatchSchedulerAction; run?: BatchSchedulerRun };
 type Pick = { provider: BatchProviderId; job: BatchSchedulerJob };
 type Flash = { tone: "ok" | "bad"; text: string };
 
 const REFRESH_MS = 60_000;
 const RESULT_LABEL: Record<BatchEvidenceEntry["status"], string> = { completed: "Done", failed: "Failed", refused: "Refused", unknown: "Outcome unknown", requested: "Requested" };
 const RESULT_TONE: Record<BatchEvidenceEntry["status"], string> = { completed: "text-emerald-300", requested: "text-zinc-400", failed: "text-rose-300", refused: "text-zinc-300", unknown: "text-rose-300" };
-const ACTION_WORD: Record<BatchSchedulerAction, string> = { trigger: "Run now", pause: "Pause", resume: "Resume" };
+const ACTION_WORD: Record<BatchSchedulerAction, string> = { trigger: "Run now", pause: "Pause", resume: "Resume", cancel: "Stop run" };
+/** What stopping a run does on each scheduler, said before the person confirms. */
+const STOP_EFFECT: Record<BatchProviderId, string> = {
+  prefect: "Prefect moves the flow run to Cancelling and its worker ends it.",
+  dagster: "Dagster terminates the run; steps already finished stay finished.",
+  argo_workflows: "Argo stops the workflow. Its exit handlers still run.",
+  control_m: "Control-M kills the job run.",
+  databricks: "Databricks cancels the run; it shows Terminating, then Canceled.",
+  kubernetes_cronjobs: "Kubernetes suspends the Job and ends its pods. The Job stays, marked Suspended.",
+};
 const key = (p: BatchProviderId, id: string) => `${p}|${id}`;
-const pastTense = (p: BatchProviderId, a: BatchSchedulerAction) => a === "trigger" ? "Started" : `${a === "pause" ? batchSchedulerInfo(p).pauseVerb : batchSchedulerInfo(p).resumeVerb} done for`;
-const pendingWord = (p: BatchProviderId, a: BatchSchedulerAction) => a === "trigger" ? "Starting…" : `${a === "pause" ? batchSchedulerInfo(p).pauseVerb : batchSchedulerInfo(p).resumeVerb}…`;
-const actionVerb = (p: BatchProviderId, a: BatchSchedulerAction) => a === "trigger" ? "Run now" : a === "pause" ? batchSchedulerInfo(p).pauseVerb : batchSchedulerInfo(p).resumeVerb;
+const pastTense = (p: BatchProviderId, a: BatchSchedulerAction) => a === "trigger" ? "Started" : a === "cancel" ? "Asked to stop a run of" : `${a === "pause" ? batchSchedulerInfo(p).pauseVerb : batchSchedulerInfo(p).resumeVerb} done for`;
+const pendingWord = (p: BatchProviderId, a: BatchSchedulerAction) => a === "trigger" ? "Starting…" : a === "cancel" ? "Stopping…" : `${a === "pause" ? batchSchedulerInfo(p).pauseVerb : batchSchedulerInfo(p).resumeVerb}…`;
+const actionVerb = (p: BatchProviderId, a: BatchSchedulerAction) => a === "trigger" ? "Run now" : a === "cancel" ? "Stop run" : a === "pause" ? batchSchedulerInfo(p).pauseVerb : batchSchedulerInfo(p).resumeVerb;
 
 function Dot({ state, className = "" }: { state: BatchSchedulerRun["normalized"] | null; className?: string }) {
   return <span aria-hidden className={`inline-block h-2 w-2 shrink-0 rounded-full ${state ? RUN_DOT[state] : "border border-zinc-600"} ${state === "running" ? "animate-pulse" : ""} ${className}`} />;
@@ -102,21 +111,23 @@ export function BatchSchedulersPanel({ active = true }: { active?: boolean }) {
 
   async function confirm() {
     if (!review || reason.trim().length < 3) return;
-    const { provider: p, job, action } = review;
+    const { provider: p, job, action, run } = review;
     const k = key(p, job.id);
     setReview(null); setReason("");
     setPending((m) => ({ ...m, [k]: action }));
     setFlash((m) => { const { [k]: _drop, ...rest } = m; return rest; });
     try {
-      const r = await desktopClient.batchAction(p, { jobId: job.id, action, reason: reason.trim() }).catch(() => null);
+      const r = await desktopClient.batchAction(p, { jobId: job.id, action, reason: reason.trim(), ...(action === "cancel" && run ? { runId: run.id } : {}) }).catch(() => null);
       if (!mounted.current) return;
       const text = r?.ok
-        ? `${pastTense(p, action)} ${job.name}${action === "trigger" && r.data.runId ? ` (run ${r.data.runId})` : ""}. Recorded as evidence.`
+        ? action === "cancel"
+          ? `${batchSchedulerInfo(p).label} accepted the stop for run ${run?.id ?? ""} of ${job.name}; it may take a moment to end. Recorded as evidence.`
+          : `${pastTense(p, action)} ${job.name}${action === "trigger" && r.data.runId ? ` (run ${r.data.runId})` : ""}. Recorded as evidence.`
         : humanError(r && !r.ok ? r.error : undefined, "The scheduler refused this or its outcome couldn't be confirmed. Check the scheduler before trying again; the attempt is in Recent actions.");
       setFlash((m) => ({ ...m, [k]: { tone: r?.ok ? "ok" : "bad", text } }));
       await Promise.all([loadJobs(p, true), loadEvidence(), pickedRef.current && key(pickedRef.current.provider, pickedRef.current.job.id) === k ? loadRuns(p, job.id, true) : Promise.resolve()]);
       // A new run often takes a few seconds to appear; look once more so it shows without a click.
-      if (r?.ok && action === "trigger") window.setTimeout(() => { if (!mounted.current) return; void loadJobs(p, true); const cur = pickedRef.current; if (cur && key(cur.provider, cur.job.id) === k) void loadRuns(p, job.id, true); }, 5_000);
+      if (r?.ok && (action === "trigger" || action === "cancel")) window.setTimeout(() => { if (!mounted.current) return; void loadJobs(p, true); const cur = pickedRef.current; if (cur && key(cur.provider, cur.job.id) === k) void loadRuns(p, job.id, true); }, 5_000);
       if (mounted.current) setUpdatedAt(Date.now());
     } finally {
       if (mounted.current) setPending((m) => { const { [k]: _drop, ...rest } = m; return rest; });
@@ -165,7 +176,7 @@ export function BatchSchedulersPanel({ active = true }: { active?: boolean }) {
     {connections.state === "unavailable" && <Notice tone="warning" retryLabel="Retry" onRetry={() => void loadAll()}>Scheduler connections couldn’t be checked.</Notice>}
     {connections.state === "ready" && connected.length === 0 && <div className="rounded-2xl border border-white/10 bg-white/4 p-6">
       <h2 className="text-sm font-medium">Connect a batch scheduler</h2>
-      <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-500">Besides Airflow, V19 works with {BATCH_SCHEDULERS.map((s) => s.label).join(", ")}. An owner or admin connects them in Apps &amp; Skills → Batch schedulers; their jobs and runs then appear here, failures first, and you can run, pause and resume them with a recorded reason.</p>
+      <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-500">Besides Airflow, V19 works with {BATCH_SCHEDULERS.map((s) => s.label).join(", ")}. An owner or admin connects them in Apps &amp; Skills → Batch schedulers; their jobs and runs then appear here, failures first, and you can run, pause and resume them, or stop a stuck run, with a recorded reason.</p>
     </div>}
 
     {connected.length > 0 && <>
@@ -234,21 +245,21 @@ export function BatchSchedulersPanel({ active = true }: { active?: boolean }) {
           {picked && runs?.state === "loading" && <p role="status" className="craft-loading mt-4">Reading runs…</p>}
           {picked && runs?.state === "unavailable" && <Notice tone="warning" className="mt-4" retryLabel="Retry" onRetry={() => void loadRuns(picked.provider, picked.job.id)}>{humanError(runs.error, "Runs couldn’t be read. Try again.")}</Notice>}
           {picked && runs?.state === "ready" && runs.data.length === 0 && <p className="craft-empty-line mt-4">No runs yet.</p>}
-          {picked && runs?.state === "ready" && runs.data.length > 0 && <RunHistory runs={runs.data} now={now} />}
+          {picked && runs?.state === "ready" && runs.data.length > 0 && <RunHistory runs={runs.data} now={now} onStop={(() => { const c = jobsBy[picked.provider]; return c?.state === "ready" && c.data.actionsEnabled; })() && !pending[key(picked.provider, picked.job.id)] ? (run) => setReview({ provider: picked.provider, job: picked.job, action: "cancel", run }) : undefined} />}
         </div>
       </section>
     </>}
 
     <section aria-labelledby="sched-evidence" className="rounded-2xl border border-white/[0.07] bg-white/[0.018] p-4">
       <h2 id="sched-evidence" className="text-sm font-medium">Recent actions</h2>
-      <p className="mt-1 text-xs text-zinc-500">Every run now, pause and resume across Airflow and your schedulers: who, why and what happened. The record is written before the scheduler is called.</p>
+      <p className="mt-1 text-xs text-zinc-500">Every run now, pause, resume and stopped run across Airflow and your schedulers: who, why and what happened. The record is written before the scheduler is called.</p>
       {evidence.state === "loading" && <p role="status" className="craft-loading mt-3">Loading recent actions…</p>}
       {evidence.state === "unavailable" && <Notice tone="warning" className="mt-3" onRetry={() => void loadEvidence()}>Recent actions couldn’t be read.</Notice>}
       {evidence.state === "ready" && evidence.data.length === 0 && <p className="craft-empty-line mt-3">No batch actions yet.</p>}
       {evidence.state === "ready" && evidence.data.length > 0 && <ul className="mt-3 divide-y divide-white/[0.06]">
         {evidence.data.map((e) => <li key={e.id} className="grid gap-1 py-2 text-xs sm:grid-cols-[6rem_minmax(0,1fr)_8rem]">
           <span className="text-zinc-500" title={new Date(e.at).toLocaleString()}>{ago(e.at, now)}</span>
-          <span className="min-w-0 text-zinc-300"><span className="text-zinc-100">{ACTION_WORD[e.action]}</span> · {e.providerLabel} · <span className="break-all">{e.jobId}</span>{e.actor ? ` · ${e.actor}` : ""}{e.reason ? <span className="block text-zinc-500">“{e.reason}”</span> : null}</span>
+          <span className="min-w-0 text-zinc-300"><span className="text-zinc-100">{ACTION_WORD[e.action] ?? "Action"}</span> · {e.providerLabel} · <span className="break-all">{e.jobId}</span>{e.action === "cancel" && e.runId ? <span className="text-zinc-500"> · run {e.runId}</span> : null}{e.actor ? ` · ${e.actor}` : ""}{e.reason ? <span className="block text-zinc-500">“{e.reason}”</span> : null}</span>
           <span className={RESULT_TONE[e.status]}>{RESULT_LABEL[e.status]}{e.status === "unknown" && <span className="block text-zinc-500">Check the scheduler before trying again</span>}</span>
         </li>)}
       </ul>}
@@ -256,15 +267,17 @@ export function BatchSchedulersPanel({ active = true }: { active?: boolean }) {
 
     {review && <DesktopDialog label={`${actionVerb(review.provider, review.action)} ${review.job.name}`} busy={false} onClose={() => { setReview(null); setReason(""); }}>
       {(() => { const s = batchSchedulerInfo(review.provider); const p = review.provider; return <>
-        <h2 className="text-sm font-semibold">{review.action === "trigger" ? `Run ${review.job.name} now?` : `${review.action === "pause" ? s.pauseVerb : s.resumeVerb} ${review.job.name}?`}</h2>
-        <p className="mt-2 text-xs leading-5 text-zinc-400">{review.action === "trigger"
+        <h2 className="text-sm font-semibold">{review.action === "trigger" ? `Run ${review.job.name} now?` : review.action === "cancel" ? `Stop this run of ${review.job.name}?` : `${review.action === "pause" ? s.pauseVerb : s.resumeVerb} ${review.job.name}?`}</h2>
+        <p className="mt-2 text-xs leading-5 text-zinc-400">{review.action === "cancel"
+          ? `${STOP_EFFECT[p]} Work the run already did is not undone, and the ${s.jobNoun}'s schedule is unchanged.${review.run ? ` Run ${review.run.id}: ${RUN_WORD[review.run.normalized].toLowerCase()}, started ${ago(review.run.startedAt, now)}.` : ""}`
+          : review.action === "trigger"
           ? `Starts one real run on ${s.label} with the ${s.jobNoun}'s own stored definition. V19 sends no parameters. Its tasks may change external systems.`
           : review.action === "pause"
             ? (p === "control_m" ? "Holds the job's latest run that hasn't ended. Control-M won't start it until it is freed." : `Stops ${s.label} from starting new scheduled runs. Runs already going keep going.`)
             : (p === "control_m" ? "Frees the job's held run so Control-M can start it." : `Lets ${s.label} start scheduled runs again.`)}</p>
         {review.job.lastRun?.normalized === "failed" && review.action === "trigger" && <p className="mt-2 text-xs leading-5 text-zinc-400">Its latest run failed {ago(review.job.lastRun.startedAt, now)}. Make sure whatever caused that is fixed first.</p>}
         <label htmlFor="sched-reason" className="mt-4 block text-xs text-zinc-400">Reason (recorded as evidence)</label>
-        <textarea id="sched-reason" autoFocus value={reason} onChange={(e) => setReason(e.target.value)} rows={3} maxLength={500} placeholder="e.g. Re-run after the upstream data fix in INC-1234" className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm" />
+        <textarea id="sched-reason" autoFocus value={reason} onChange={(e) => setReason(e.target.value)} rows={3} maxLength={500} placeholder={review.action === "cancel" ? "e.g. Stuck for 3 hours on the upstream export, see INC-1234" : "e.g. Re-run after the upstream data fix in INC-1234"} className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm" />
         <div className="mt-4 flex justify-end gap-2">
           <button type="button" className="btn-secondary" onClick={() => { setReview(null); setReason(""); }}>Cancel</button>
           <button type="button" className="btn-primary" disabled={reason.trim().length < 3} onClick={() => void confirm()}>{actionVerb(p, review.action)}</button>
@@ -275,7 +288,7 @@ export function BatchSchedulersPanel({ active = true }: { active?: boolean }) {
 }
 
 /** The last runs as a strip (oldest → newest) plus a plain list with how long each took. */
-function RunHistory({ runs, now }: { runs: BatchSchedulerRun[]; now: number }) {
+function RunHistory({ runs, now, onStop }: { runs: BatchSchedulerRun[]; now: number; onStop?: (run: BatchSchedulerRun) => void }) {
   const ended = runs.filter((r) => r.normalized === "succeeded" || r.normalized === "failed");
   const ok = ended.filter((r) => r.normalized === "succeeded").length;
   return <div className="mt-3">
@@ -289,6 +302,7 @@ function RunHistory({ runs, now }: { runs: BatchSchedulerRun[]; now: number }) {
         <span className="w-28 shrink-0 text-zinc-200">{r.state}</span>
         <span className="min-w-0 flex-1 truncate text-zinc-500">{ago(r.startedAt, now)}{d ? ` · ${r.normalized === "running" ? "running for " : ""}${d}` : ""}</span>
         <span className="max-w-[9rem] truncate font-mono text-zinc-600" title={r.id}>{r.id}</span>
+        {onStop && (r.normalized === "running" || r.normalized === "queued") && <button type="button" className="btn-secondary btn-quiet text-xs" aria-label={`Stop run ${r.id}`} onClick={() => onStop(r)}><Square className="mr-1 inline h-3 w-3" />Stop</button>}
       </li>; })}
     </ul>
   </div>;

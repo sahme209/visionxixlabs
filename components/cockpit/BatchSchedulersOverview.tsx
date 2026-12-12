@@ -4,8 +4,8 @@ import { StatusDot } from './StatusDot';
 import type { StatusTone } from '@/lib/cockpit/statusTone';
 
 type Scheduler={provider:string;label:string;status:string;actionsEnabled:boolean;lastValidatedAt:string|null};
-type Entry={id:string;at:string;providerLabel:string;jobId:string;action:'trigger'|'pause'|'resume';reason:string|null;actor:string|null;status:'requested'|'completed'|'failed'|'refused'|'unknown';runId:string|null};
-const ACTION:Record<Entry['action'],string>={trigger:'Run now',pause:'Pause',resume:'Resume'};
+type Entry={id:string;at:string;providerLabel:string;jobId:string;action:'trigger'|'pause'|'resume'|'cancel';reason:string|null;actor:string|null;status:'requested'|'completed'|'failed'|'refused'|'unknown';runId:string|null};
+const ACTION:Record<Entry['action'],string>={trigger:'Run now',pause:'Pause',resume:'Resume',cancel:'Stop run'};
 const STATUS:Record<Entry['status'],string>={requested:'Requested',completed:'Done',failed:'Failed',refused:'Refused',unknown:'Outcome unknown'};
 const TONE:Record<Entry['status'],StatusTone>={requested:'running',completed:'success',failed:'failed',refused:'idle',unknown:'attention'};
 const REFRESH_MS=60_000;

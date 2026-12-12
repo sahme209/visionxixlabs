@@ -7,7 +7,7 @@ import type { SchedulerAdapter } from "../schedulerTypes";
 
 const input = { jobId: "12", action: "trigger" as const, reason: "Re-run after the upstream fix" };
 function adapter(over: Partial<SchedulerAdapter> = {}): SchedulerAdapter {
-  return { listJobs: vi.fn(), listRuns: vi.fn(), trigger: vi.fn(async () => ({ runId: "99" })), setPaused: vi.fn(async (_id: string, p: boolean) => ({ paused: p })), ...over };
+  return { listJobs: vi.fn(), listRuns: vi.fn(), trigger: vi.fn(async () => ({ runId: "99" })), setPaused: vi.fn(async (_id: string, p: boolean) => ({ paused: p })), cancel: vi.fn(async (_id: string, runId: string) => ({ runId, stopping: true as const })), ...over } as SchedulerAdapter;
 }
 function evidence(fail = false) {
   const rows: Array<{ kind: string; outcome: string; detailJson: Record<string, unknown>; correlationId: string }> = [];
@@ -82,5 +82,31 @@ describe("URL and error boundaries", () => {
     expect(publicBatchError("control_m", new Error("controlm_access_denied:401"))).toBe("controlm_access_denied");
     expect(publicBatchError("kubernetes_cronjobs", new Error("prefect_api_failed:500"))).toBe("kubernetes_cronjobs_connection_failed");
     expect(publicBatchError("databricks", new Error("scheduler_private_host_blocked"))).toBe("scheduler_private_host_blocked");
+  });
+});
+
+describe("stopping a run", () => {
+  const stop = { jobId: "12", action: "cancel" as const, reason: "Stuck on the upstream export", runId: "77" };
+  it("needs the run it stops", () => {
+    expect(parseBatchActionInput(stop)).toEqual(stop);
+    expect(parseBatchActionInput({ ...stop, runId: undefined })).toBeNull();
+    expect(parseBatchActionInput({ ...stop, runId: "a/b" })).toBeNull();
+    expect(parseBatchActionInput({ ...input, runId: "77" })).toEqual(input);
+  });
+  it("records the run before asking the scheduler, then the accepted stop", async () => {
+    const ev = evidence();
+    const cancel = vi.fn(async (_j: string, runId: string) => ({ runId, stopping: true as const }));
+    const result = await runBatchAction({ ...base, input: stop, evidence: ev.writer, load: async () => ({ scheduler: adapter({ cancel }), metadata: { actionsEnabled: true } }) });
+    expect(result).toMatchObject({ ok: true, runId: "77", stopping: true });
+    expect(cancel).toHaveBeenCalledWith("12", "77");
+    expect(ev.rows.map((r) => r.kind)).toEqual(["batch.cancel.requested", "batch.cancel.completed"]);
+    expect(ev.rows[0].detailJson).toMatchObject({ action: "cancel", runId: "77", reason: stop.reason });
+  });
+  it("records a run that already ended as a failed stop, not a stop", async () => {
+    const ev = evidence();
+    const cancel = vi.fn(async () => { throw new Error("databricks_run_not_running"); });
+    const result = await runBatchAction({ ...base, input: stop, evidence: ev.writer, load: async () => ({ scheduler: adapter({ cancel }), metadata: { actionsEnabled: true } }) });
+    expect(result).toMatchObject({ ok: false, status: 502, error: "databricks_run_not_running" });
+    expect(ev.rows.map((r) => r.kind)).toEqual(["batch.cancel.requested", "batch.cancel.failed"]);
   });
 });
