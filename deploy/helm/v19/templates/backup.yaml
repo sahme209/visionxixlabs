@@ -48,7 +48,7 @@ spec:
           serviceAccountName: {{ include "v19.serviceAccountName" . }}
           automountServiceAccountToken: false
           {{- include "v19.imagePullSecrets" . | nindent 10 }}
-          securityContext: {{- include "v19.podSecurity" (dict "uid" 999) | nindent 12 }}
+          securityContext: {{- include "v19.podSecurity" (dict "uid" 999 "openshift" .Values.openshift.enabled) | nindent 12 }}
           containers:
             - name: backup
               image: {{ include "v19.postgresImage" (dict "global" .Values.global "image" .Values.backup.image) }}

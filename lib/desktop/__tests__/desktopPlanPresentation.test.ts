@@ -15,7 +15,7 @@ function identity(planTier: string, billingStatus: string, allowed = true): Veri
 }
 async function showPlan(value: VerifiedDesktopIdentity) {
   render(createElement(SettingsView, { identity: value }));
-  fireEvent.click(screen.getByRole("tab", { name: "Plan & usage" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Usage & billing" }));
   await screen.findByText("AI invocations");
 }
 beforeEach(() => { localStorage.clear(); vi.resetAllMocks(); mocks.context={};mocks.open.mockResolvedValue(undefined);mocks.preferences.mockResolvedValue(null); mocks.usage.mockResolvedValue({ ok: true, data: { periodMonth: "2026-10", aiInvocationCount: 0, aiInputTokens: 0, aiOutputTokens: 0, aiCostCents: 0 } }); });

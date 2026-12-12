@@ -239,11 +239,12 @@ export function consumeByokDirectAdmission(capability: GovernedExtractAdmission,
   const { scope, reservationId } = admission;
   let recorded = false;
   return Object.freeze({
-    async record(result: { messageId: string; gatewayModel: string; inputTokens: number; outputTokens: number; cacheReadTokens: number; listCostCents: number; listCostMicroUsd?: number }): Promise<void> {
+    async record(result: { provider?: "anthropic" | "openai"; messageId: string; gatewayModel: string; inputTokens: number; outputTokens: number; cacheReadTokens: number; listCostCents: number; listCostMicroUsd?: number }): Promise<void> {
       if (recorded) deny();
       recorded = true;
       const counts = [result.inputTokens, result.outputTokens, result.cacheReadTokens, result.listCostCents];
-      if (!/^msg_[A-Za-z0-9_-]{1,200}$/.test(result.messageId) || !result.gatewayModel || !counts.every(n => Number.isSafeInteger(n) && n >= 0)) deny();
+      const provider = result.provider ?? "anthropic";
+      if (!(provider === "openai" ? /^resp_[A-Za-z0-9_-]{1,200}$/ : /^msg_[A-Za-z0-9_-]{1,200}$/).test(result.messageId) || !result.gatewayModel || !counts.every(n => Number.isSafeInteger(n) && n >= 0)) deny();
       if (result.listCostMicroUsd !== undefined && !(Number.isSafeInteger(result.listCostMicroUsd) && result.listCostMicroUsd >= 0)) deny();
       await prisma.$transaction(async tx => {
         const holds = await tx.$queryRawUnsafe<Array<{ id: string; organizationId: string; status: string; usageEventId: string | null }>>('SELECT id,"organizationId",status,"usageEventId" FROM "AIUsageReservation" WHERE id=$1 AND "organizationId"=$2 FOR UPDATE', reservationId, scope.organizationId);
@@ -252,18 +253,18 @@ export function consumeByokDirectAdmission(capability: GovernedExtractAdmission,
         if (await tx.usageEvent.findUnique({ where: { externalUsageId: result.messageId } })) deny();
         const event = await tx.usageEvent.create({ data: {
           organizationId: scope.organizationId, externalUsageId: result.messageId, eventKind: "ai_invocation",
-          provider: "anthropic_byok", model: result.gatewayModel,
+          provider: `${provider}_byok`, model: result.gatewayModel,
           inputTokens: result.inputTokens, outputTokens: result.outputTokens, cachedReadTokens: result.cacheReadTokens,
           costCents: 0, billedCents: 0, billingStatus: "pending",
           triggeredBy: scope.userId, correlationId: scope.correlationId,
-          metadata: { task: "extract_structured_data", costSource: "anthropic_byok_direct", listCostCents: result.listCostCents, ...(result.listCostMicroUsd !== undefined ? { listCostMicroUsd: result.listCostMicroUsd } : {}) },
+          metadata: { task: "extract_structured_data", costSource: `${provider}_byok_direct`, listCostCents: result.listCostCents, ...(result.listCostMicroUsd !== undefined ? { listCostMicroUsd: result.listCostMicroUsd } : {}) },
         } });
         const linked = await tx.aIUsageReservation.updateMany({ where: { id: reservationId, organizationId: scope.organizationId, status: "dispatch_unknown", usageEventId: null }, data: { status: "pending_settlement", usageEventId: event.id } });
         if (linked.count !== 1) deny();
         // Same settlement as a Gateway BYOK receipt: V19's provider cost is zero
         // and the wallet pays 10% of list price, never more than the hold.
         await settleGatewayGenerationInTransaction(tx as unknown as GatewayUsageTransaction, { id: event.id, externalUsageId: result.messageId, metadata: event.metadata }, {
-          id: result.messageId, totalCost: 0, model: result.gatewayModel, providerName: "anthropic",
+          id: result.messageId, totalCost: 0, model: result.gatewayModel, providerName: provider,
           promptTokens: result.inputTokens, completionTokens: result.outputTokens, cachedTokens: result.cacheReadTokens,
           isByok: true, upstreamInferenceCost: result.listCostCents / 100,
         });

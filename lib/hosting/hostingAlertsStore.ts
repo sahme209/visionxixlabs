@@ -43,7 +43,7 @@ export async function alertSettingsView(organizationId: string, appId: string, r
 
 // ---------- delivery ----------
 
-type Delivery = (to: { email?: string; slackUrl?: string; webhookUrl?: string; webhookSecret?: string }, message: RenderedAlert) => Promise<boolean>;
+type Delivery = (to: { email?: string; slackUrl?: string; webhookUrl?: string; webhookSecret?: string; userAgent?: string }, message: RenderedAlert) => Promise<boolean>;
 
 async function withTimeout(url: string, init: RequestInit): Promise<boolean> {
   const ctrl = new AbortController();
@@ -76,7 +76,7 @@ const send: Delivery = async (to, message) => {
     const body = JSON.stringify(message.webhook);
     const ts = Math.floor(Date.now() / 1000).toString();
     const sig = createHmac("sha256", to.webhookSecret).update(`${ts}.${body}`).digest("hex");
-    return withTimeout(to.webhookUrl, { method: "POST", headers: { "Content-Type": "application/json", "User-Agent": "V19-Hosting-Alerts", "X-V19-Timestamp": ts, "X-V19-Signature": `sha256=${sig}` }, body });
+    return withTimeout(to.webhookUrl, { method: "POST", headers: { "Content-Type": "application/json", "User-Agent": to.userAgent ?? "V19-Hosting-Alerts", "X-V19-Timestamp": ts, "X-V19-Signature": `sha256=${sig}` }, body });
   }
   return false;
 };
@@ -92,7 +92,10 @@ async function adminEmails(organizationId: string): Promise<string[]> {
   return users.map((u) => u.email).filter(Boolean);
 }
 
-async function deliver(organizationId: string, settings: StoredAlertSettings, message: RenderedAlert): Promise<string[]> {
+/** Destinations an alert goes to. V19 Watch outage alerts use the same delivery (email to owners and admins, Slack, signed webhook). */
+export type AlertDestinations = Pick<StoredAlertSettings, "email" | "slackUrl" | "webhookUrl" | "webhookSecret">;
+
+export async function deliverAlert(organizationId: string, settings: AlertDestinations, message: RenderedAlert, userAgent?: string): Promise<string[]> {
   const out: string[] = [];
   const fn = deliveryOverride ?? send;
   if (settings.email) {
@@ -102,7 +105,7 @@ async function deliver(organizationId: string, settings: StoredAlertSettings, me
     if (emails.length) out.push(ok === emails.length ? `email:${ok}` : `email:${ok}/${emails.length}`);
   }
   if (settings.slackUrl) out.push((await fn({ slackUrl: settings.slackUrl }, message).catch(() => false)) ? "slack" : "slack:failed");
-  if (settings.webhookUrl && settings.webhookSecret) out.push((await fn({ webhookUrl: settings.webhookUrl, webhookSecret: settings.webhookSecret }, message).catch(() => false)) ? "webhook" : "webhook:failed");
+  if (settings.webhookUrl && settings.webhookSecret) out.push((await fn({ webhookUrl: settings.webhookUrl, webhookSecret: settings.webhookSecret, ...(userAgent ? { userAgent } : {}) }, message).catch(() => false)) ? "webhook" : "webhook:failed");
   return out;
 }
 
@@ -128,7 +131,7 @@ const appUrl = (appId: string, rolloutId?: string, kind?: AlertKind) => `${origi
 
 async function announce(scope: Scope, alert: { id: string; kind: AlertKind; startedAt: Date }, state: AlertState, summary: string, rolloutId?: string) {
   const message = renderAlert({ id: alert.id, kind: alert.kind, state, appName: scope.appName, environmentName: scope.environmentName, summary, url: appUrl(scope.appId, rolloutId, alert.kind), at: new Date() });
-  const delivered = await deliver(scope.organizationId, scope.settings, message);
+  const delivered = await deliverAlert(scope.organizationId, scope.settings, message);
   await prisma.hostingAlert.update({ where: { id: alert.id }, data: { delivered: { push: delivered.map((d) => (state === "resolved" ? `resolved:${d}` : d)) } } }).catch(() => undefined);
   await appendAuditEvent(prisma as unknown as AuditEventRepo, {
     organizationId: scope.organizationId, kind: `hosting.alert_${state}`, subjectKind: "hosting_app", subjectId: scope.appId, outcome: state === "resolved" ? "success" : "error",
@@ -396,7 +399,7 @@ export async function sendTestAlert(ctx: Ctx, appId: string): Promise<{ ok: true
   const settings = await plainSettings(ctx.organizationId, app.id, app.alerts);
   if (!settings.email && !settings.slackUrl && !settings.webhookUrl) return { ok: false, error: "no_alert_destinations" };
   const message = renderAlert({ id: `test_${randomBytes(6).toString("hex")}`, kind: "down", state: "firing", appName: app.name, environmentName: "Production", summary: "This is a test alert from V19 Hosting. Nothing is wrong.", url: appUrl(app.id), at: new Date(), test: true });
-  const delivered = await deliver(ctx.organizationId, settings, message);
+  const delivered = await deliverAlert(ctx.organizationId, settings, message);
   await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: ctx.organizationId, kind: "hosting.alert_test", subjectKind: "hosting_app", subjectId: app.id, actorUserId: ctx.userId, summary: `Test alert for ${app.name}: ${delivered.join(", ") || "nothing delivered"}`, detailJson: { delivered } }).catch(() => undefined);
   return { ok: true, delivered };
 }

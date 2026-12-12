@@ -3,7 +3,7 @@ import "server-only";
 import { Resend } from "resend";
 import { prisma } from "@/lib/db";
 import {
-  MAX_RECIPIENTS_PER_EVENT, emailDeliveryKey, renderApprovalRequestEmail, renderDeployOutcomeEmail, subscribersFor,
+  MAX_RECIPIENTS_PER_EVENT, emailDeliveryKey, renderApprovalRequestEmail, renderDeployOutcomeEmail, renderTicketApprovalEmail, renderTicketDecisionEmail, subscribersFor,
   type ReleaseEmailEvent, type RenderedEmail,
 } from "@/lib/releaseops/releaseEmailNotifications";
 import { resendSendOptions } from "@/lib/email/resendSend";
@@ -141,6 +141,61 @@ export async function emailApprovalRequest(request: { id: string; organizationId
   } catch { /* best-effort */ }
 }
 
+/** The follow-up sent once when a ticket's window is about to open and it still waits: its own delivery key. */
+export const TICKET_SOON_SUFFIX = ":soon";
+/** A moved ticket asks again, once per new window: the delivery key carries the window's start minute. */
+export const ticketMovedSuffix = (windowStart: Date) => `:m${Math.floor(windowStart.getTime() / 60_000)}`;
+
+type TicketForEmail = { id: string; organizationId: string; number: number; title: string; environmentId: string; windowStart: Date; windowEnd: Date; risk: string; requiredApprovals: number; approvals: unknown; emergencyReason: string | null; requestedBy: string };
+const TICKET_EMAIL_SELECT = { id: true, organizationId: true, number: true, title: true, environmentId: true, windowStart: true, windowEnd: true, risk: true, requiredApprovals: true, approvals: true, emergencyReason: true, requestedBy: true } as const;
+
+/**
+ * A V19 change ticket waiting for approval: mailed to people who subscribed to approval requests
+ * for its environment and can approve it (the approver group, or owners and admins), never the
+ * requester or someone who already approved. Once per person per ticket; `soon` is the single
+ * follow-up when its window is about to open.
+ */
+export async function emailTicketApprovalRequest(ticket: TicketForEmail, opts: { soon?: boolean; moved?: boolean; retryUserIds?: readonly string[]; send?: Send } = {}): Promise<{ sent: number; failed: number; queued?: number }> {
+  try {
+    const [requester, env] = await Promise.all([
+      prisma.user.findFirst({ where: { id: ticket.requestedBy }, select: { name: true, email: true } }).catch(() => null),
+      prisma.environment.findFirst({ where: { id: ticket.environmentId, organizationId: ticket.organizationId }, select: { name: true, slug: true, approverGroupId: true } }),
+    ]);
+    if (!env) return { sent: 0, failed: 0 };
+    const group = env.approverGroupId ? await prisma.approverGroup.findFirst({ where: { id: env.approverGroupId, organizationId: ticket.organizationId }, select: { memberUserIds: true } }) : null;
+    // A group that can't be read means nobody can be shown to be an approver: send nothing.
+    if (env.approverGroupId && !group) return { sent: 0, failed: 0 };
+    const approved = new Set((Array.isArray(ticket.approvals) ? ticket.approvals : []).map((a) => String((a as { userId?: unknown } | null)?.userId ?? "")));
+    const email = renderTicketApprovalEmail({
+      key: `V19-${ticket.number}`, title: ticket.title, environmentName: env.name || env.slug, windowStart: ticket.windowStart, windowEnd: ticket.windowEnd, risk: ticket.risk,
+      requiredApprovals: ticket.requiredApprovals, approvalsSoFar: approved.size, emergencyReason: ticket.emergencyReason,
+      requesterName: requester?.name || requester?.email || "A workspace member", cockpitUrl: `${cockpitOrigin()}/control/tickets?ticket=V19-${ticket.number}`,
+    }, opts.moved ? "moved" : !!opts.soon);
+    return await sendReleaseEmails({
+      organizationId: ticket.organizationId, event: "approval_requested", environmentId: ticket.environmentId, subjectId: `${ticket.id}${opts.moved ? ticketMovedSuffix(ticket.windowStart) : opts.soon ? TICKET_SOON_SUFFIX : ""}`, email, retryUserIds: opts.retryUserIds, send: opts.send,
+      eligible: (m) => m.userId !== ticket.requestedBy && !approved.has(m.userId) && (group ? group.memberUserIds.includes(m.userId) : m.role === "owner" || m.role === "admin"),
+    });
+  } catch { return { sent: 0, failed: 0 }; /* best-effort */ }
+}
+
+/** Tells the requester their ticket was approved or rejected. Their own ticket, so no subscription is needed; verified address only. */
+export async function emailTicketDecision(ticket: Pick<TicketForEmail, "organizationId" | "number" | "title" | "environmentId" | "windowStart" | "windowEnd" | "requestedBy">, decision: { approved: boolean; decidedBy: string; note: string | null }, send: Send = resendSend): Promise<boolean> {
+  try {
+    const [requester, decider, member] = await Promise.all([
+      prisma.user.findFirst({ where: { id: ticket.requestedBy, emailVerifiedAt: { not: null } }, select: { email: true } }),
+      prisma.user.findFirst({ where: { id: decision.decidedBy }, select: { name: true, email: true } }).catch(() => null),
+      prisma.orgMembership.findFirst({ where: { organizationId: ticket.organizationId, userId: ticket.requestedBy, acceptedAt: { not: null } }, select: { userId: true } }),
+    ]);
+    // Someone who has left the workspace hears nothing more about it.
+    if (!requester || !member) return false;
+    const email = renderTicketDecisionEmail({
+      key: `V19-${ticket.number}`, title: ticket.title, environmentName: await environmentName(ticket.organizationId, ticket.environmentId), windowStart: ticket.windowStart, windowEnd: ticket.windowEnd,
+      cockpitUrl: `${cockpitOrigin()}/control/tickets?ticket=V19-${ticket.number}`, approved: decision.approved, deciderName: decider?.name || decider?.email?.split("@")[0] || "An approver", note: decision.note,
+    });
+    return await withTimeout(send(requester.email, email), RELEASE_EMAIL_SEND_TIMEOUT_MS).catch(() => false);
+  } catch { return false; }
+}
+
 /** A queued or failed delivery is retried between these ages; older ones are left alone. */
 export const RELEASE_EMAIL_RETRY_MIN_AGE_MS = 2 * 60_000;
 export const RELEASE_EMAIL_RETRY_MAX_AGE_MS = 24 * 3_600_000;
@@ -175,6 +230,17 @@ export async function retryReleaseEmails(now: Date = new Date(), limit = 200): P
         if (event === "approval_requested") {
           const request = await prisma.deployApprovalRequest.findFirst({ where: { id: subjectId, organizationId: g.organizationId, status: "pending", expiresAt: { gt: now } }, select: { id: true, organizationId: true, environmentId: true, repositoryFullName: true, commitSha: true, reason: true, requestedBy: true, approverGroupId: true } });
           if (request) { await emailApprovalRequest(request, g.userIds); mailed = true; }
+          else {
+            // The same event also carries V19 change tickets: mail only while one still waits and its window hasn't ended.
+            const cut = subjectId.indexOf(":");
+            const suffix = cut < 0 ? "" : subjectId.slice(cut);
+            const soon = suffix === TICKET_SOON_SUFFIX;
+            const ticket = await prisma.v19ChangeTicket.findFirst({ where: { id: cut < 0 ? subjectId : subjectId.slice(0, cut), organizationId: g.organizationId, state: "awaiting_approval", windowEnd: { gt: now } }, select: TICKET_EMAIL_SELECT });
+            // A "moved" email is only still true while the ticket has the window it was written for.
+            const moved = !!ticket && suffix !== "" && !soon && suffix === ticketMovedSuffix(ticket.windowStart);
+            if (ticket && suffix !== "" && !soon && !moved) { /* moved again since: the newer email covers it */ } else
+            if (ticket) { await emailTicketApprovalRequest(ticket, { soon, moved, retryUserIds: g.userIds }); mailed = true; }
+          }
         } else if (event === "deploy_succeeded" || event === "deploy_failed") {
           const execution = await prisma.deploymentExecution.findFirst({ where: { id: subjectId, organizationId: g.organizationId }, select: { id: true, organizationId: true, environmentId: true, repositoryFullName: true, sourceCommitSha: true, sourceRef: true, workflowUrl: true, conclusion: true } });
           // Only mail the outcome the email was about: success for "succeeded", anything else for "failed".

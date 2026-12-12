@@ -171,7 +171,7 @@ const sections: Array<{ id: Section; label: string; icon: typeof CircleUserRound
   { id: "general", group: "account", label: "General", icon: Settings2 },
   { id: "profile", group: "account", label: "Profile", icon: CircleUserRound },
   { id: "appearance", group: "account", label: "Appearance", icon: Palette },
-  { id: "plan", group: "account", label: "Plan & usage", icon: CreditCard },
+  { id: "plan", group: "account", label: "Usage & billing", icon: CreditCard },
   { id: "permissions", group: "team", label: "Members", icon: ShieldCheck },
   { id: "identity", group: "team", label: "Identity", icon: KeyRound },
   { id: "audit", group: "team", label: "Audit", icon: ScrollText },
@@ -982,7 +982,7 @@ function UsageSummaryCard({usage,error,canManage,refresh,refreshing}:{usage:Desk
       {usage&&allowance&&statement&&<PlanStatement usage={usage} statement={statement} allowance={allowance} canManage={canManage&&Boolean(usage.billingSnapshot?.canManageBilling)} refresh={refresh} refreshing={refreshing}/>}
       {allowance&&!statement&&<div className="mb-4 grid gap-4 sm:grid-cols-2">
         <SummaryCard label="AI allowance remaining" value={allowance.available?money(allowance.includedRemainingCents):"Unavailable"} detail={allowance.available?`${money(allowance.poolCents)} current account allowance · ${money(allowance.heldCents)} held for unresolved requests`:"No zero balance is inferred when the credit service is unavailable"}/>
-        <SummaryCard label="Applied paid top-ups" value={allowance.available?money(allowance.addOnCents):"Unavailable"} detail="Only verified paid records increase available credits"/>
+        <SummaryCard label="Credit bought and added" value={allowance.available?money(allowance.addOnCents):"Unavailable"} detail="Only verified paid records increase available credits"/>
       </div>}
       {allowance?.available && !statement && <ReservoirPanel allowance={{ poolCents: allowance.poolCents, includedRemainingCents: allowance.includedRemainingCents, heldCents: allowance.heldCents }} />}
       {budget && <div className="mb-4">

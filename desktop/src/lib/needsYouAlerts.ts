@@ -21,10 +21,12 @@ export function guardIntent(id: string): NavigationIntent {
   return rules === "someone_on_call" ? { view: "tickets", filter: "on_call" } : { view: "deployment-requests", filter: "deploy" };
 }
 
-/** Where a decision another V19 service asks for opens: Settings → Privileged access, Change requests or Batches → Run on V19. */
+/** Where a decision another V19 service asks for opens: Settings → Privileged access, Change requests, Batches → Run on V19 or Deployments → Approvals (a paused release). */
 export function decisionIntent(item: Pick<NeedsYouItem, "queue">): NavigationIntent {
   if (item.queue === "access") return { view: "settings", filter: "access" };
   if (item.queue === "batch") return { view: "airflow-automation", filter: "v19_batch" };
+  // A paused release is answered at the top of Deployments → Approvals.
+  if (item.queue === "release_pause") return { view: "deployment-requests", filter: "approvals_waiting" };
   return { view: "deployment-requests", filter: "change_requests" };
 }
 

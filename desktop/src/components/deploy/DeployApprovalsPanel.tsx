@@ -18,6 +18,7 @@ import { reachRecordSentence } from "../../../../lib/reach/reach";
 import "../../../../lib/reach/reach.css";
 import { ApprovalQueue, type QueueReview } from "./ApprovalQueue";
 import { ApprovalHandoffs } from "./ApprovalHandoffs";
+import { ReleasePauses } from "./ReleasePauses";
 import { PullDetail } from "../pulls/PullRequestsPanel";
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -126,6 +127,7 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
   if (review) return <div id="deploy-approvals" aria-label="Approvals"><PullDetail repository={review.repository} number={review.number} backLabel="Approvals" onBack={() => { const back = review; setReview(null); load(); returnToReviewed(back); }} /></div>;
   return (
     <div id="deploy-approvals" aria-label="Approvals">
+      <ReleasePauses refreshKey={refreshKey} />
       <DeployGroup label="Waiting for your decision">
         <ApprovalQueue requests={toDecide} listState={toDecideState} envName={envName} preview={preview} onPreviewRecorded={loadPreview} onChanged={load} onReview={openReview} handoffs={handoffs} />
       </DeployGroup>

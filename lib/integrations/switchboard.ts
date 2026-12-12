@@ -64,6 +64,8 @@ export const SB_PROVIDERS: Readonly<Record<string, SbProvider>> = {
   elastic: { name: "Elastic", station: "watch", role: "tells" },
   statuspage: { name: "Statuspage", station: "watch", role: "tells" },
   terraform_cloud: { name: "HCP Terraform", station: "deploy", role: "tells" },
+  bugsnag: { name: "Bugsnag", station: "watch", role: "tells" },
+  sumologic: { name: "Sumo Logic", station: "watch", role: "tells" },
   sonarcloud: { name: "SonarCloud", station: "watch", role: "tells" },
   rollbar: { name: "Rollbar", station: "watch", role: "tells" },
   aws_cloudwatch: { name: "Amazon CloudWatch alarms", station: "watch", role: "tells" },
