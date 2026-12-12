@@ -26,17 +26,39 @@ async function settle<T>(p: () => Promise<T>): Promise<T | null> {
 async function watchFacts(organizationId: string, environmentId: string, now: Date): Promise<GuardFacts["watch"]> {
   return settle(async () => {
     const [services, signals] = await Promise.all([
-      prisma.watchService.findMany({ where: { organizationId, environmentId }, select: { id: true, name: true, repositoryFullName: true, rollbackMode: true }, take: 50 }),
+      prisma.watchService.findMany({ where: { organizationId, environmentId }, select: { id: true, name: true, repositoryFullName: true, rollbackMode: true, hostingAppId: true }, take: 50 }),
       readWatchSignals(organizationId, { environmentId }, now),
     ]);
     if (!services.length) return [];
-    const checks = await prisma.watchCheck.groupBy({ by: ["serviceId"], where: { organizationId, serviceId: { in: services.map((s) => s.id) }, enabled: true }, _count: { _all: true } });
+    const ids = services.map((s) => s.id);
+    const [checks, metricChecks] = await Promise.all([
+      prisma.watchCheck.groupBy({ by: ["serviceId"], where: { organizationId, serviceId: { in: ids }, enabled: true }, _count: { _all: true } }),
+      metricCheckCounts(organizationId, ids),
+    ]);
     return services.map((s) => ({
       service: s.name, repositoryFullName: s.repositoryFullName, rollbackMode: s.rollbackMode,
       enabledChecks: checks.find((c) => c.serviceId === s.id)?._count._all ?? 0,
+      enabledMetricChecks: metricChecks.find((c) => c.serviceId === s.id)?._count._all ?? 0,
+      hostingLinked: Boolean(s.hostingAppId),
       verdict: (signals.find((x) => x.serviceId === s.id)?.verdict ?? "unknown") as WatchVerdictLike,
     }));
   });
+}
+
+/**
+ * Enabled metric and log checks per service. Before their table exists (migration not applied) there are none; any other
+ * failure throws, so the whole Watch fact becomes unknown rather than undercounting.
+ */
+async function metricCheckCounts(organizationId: string, serviceIds: string[]): Promise<Array<{ serviceId: string; _count: { _all: number } }>> {
+  try {
+    const rows = await prisma.watchMetricCheck.findMany({ where: { organizationId, serviceId: { in: serviceIds }, enabled: true }, select: { serviceId: true }, take: 500 });
+    const counts = new Map<string, number>();
+    for (const r of rows) counts.set(r.serviceId, (counts.get(r.serviceId) ?? 0) + 1);
+    return [...counts].map(([serviceId, n]) => ({ serviceId, _count: { _all: n } }));
+  } catch (err) {
+    if ((err as { code?: string } | null)?.code === "P2021") return [];
+    throw err;
+  }
 }
 
 async function burnFacts(organizationId: string, env: Env, now: Date): Promise<GuardFacts["burn"]> {
