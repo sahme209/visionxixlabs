@@ -25,6 +25,7 @@ import { variableMatrix } from "@/lib/hosting/hostingVariableMatrix";
 import { previewConfig, variablesOf } from "@/lib/hosting/hostingOps";
 import { buildFiltersOf, buildSkip, pushFiles, pushMessage } from "@/lib/hosting/hostingBuildFilters";
 import { branchDomainOf, branchPreviewSkip, branchPreviewSlot, branchPreviewsOf, branchPushDecision, branchSlotsToRetire } from "@/lib/hosting/hostingBranchPreviews";
+import { workerOf } from "@/lib/hosting/hostingWorker";
 
 type Ctx = { organizationId: string; userId: string };
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -108,7 +109,7 @@ export async function hostingOverview(organizationId: string, now = new Date()) 
   return { apps: appView, legacyTargets: legacy, servers: serverView, environments };
 }
 
-export type CreateAppError = "app_limit_reached" | "app_slug_taken" | "repository_already_hosted" | "environment_not_found" | "server_not_found" | "other_target_exists" | "slot_taken" | "domain_invalid" | "too_many_domains";
+export type CreateAppError = "app_limit_reached" | "app_slug_taken" | "repository_already_hosted" | "environment_not_found" | "server_not_found" | "other_target_exists" | "slot_taken" | "domain_invalid" | "too_many_domains" | "worker_has_domains";
 
 /** Create an app and, for each chosen environment, the slot it runs in on the chosen server. */
 export async function createApp(ctx: Ctx, input: AppInput, placements: Array<{ environmentId: string; serverId: string; domains: string[] }>, previewServerId: string | null): Promise<{ ok: true; appId: string } | { ok: false; error: CreateAppError; message?: string }> {
@@ -200,6 +201,8 @@ export async function placeApp(ctx: Ctx, appId: string, placement: { environment
   const app = await prisma.hostingApp.findFirst({ where: { id: appId, organizationId: ctx.organizationId } });
   if (!app) return { ok: false, error: "app_not_found" };
   const input = { slug: app.slug, repositoryFullName: app.repositoryFullName, buildMode: app.buildMode as BuildMode, dockerfilePath: app.dockerfilePath, imageRepository: app.imageRepository, port: app.port, healthPath: app.healthPath };
+  // A background worker has no address: no custom domains in any environment.
+  if (workerOf(app.routing) && placement.domains.some((d) => typeof d === "string" && d.trim())) return { ok: false, error: "worker_has_domains", message: `${app.name} runs as a background worker, which has no web address. Switch it back to a web service in Settings first.` };
   const placed = await checkPlacement(ctx.organizationId, input, placement, app.id);
   if (!placed.ok) return placed;
   const c = placed.value;
@@ -436,6 +439,7 @@ export async function handleHostingPreviewDelivery(eventKind: string, payload: u
       continue;
     }
     if (!app.previewsEnabled) { results.push({ appId: app.id, outcome: "previews_off" }); continue; }
+    if (workerOf(app.routing)) { results.push({ appId: app.id, outcome: "worker_no_previews" }); continue; }
     if (!buildsOnServer(app.buildMode)) { results.push({ appId: app.id, outcome: "previews_need_server_builds" }); continue; }
     const server = app.previewServerId ? await prisma.hostingServer.findFirst({ where: { id: app.previewServerId, organizationId: app.organizationId, status: "active" }, select: { id: true } }) : null;
     if (!server) { results.push({ appId: app.id, outcome: "no_preview_server" }); continue; }
@@ -487,6 +491,7 @@ export async function handleHostingBranchPreviewDelivery(eventKind: string, payl
     const patterns = chosen.branches;
     if (!patterns.length) { results.push({ appId: app.id, outcome: "not_chosen" }); continue; }
     if (!app.previewsEnabled) { results.push({ appId: app.id, outcome: "previews_off" }); continue; }
+    if (workerOf(app.routing)) { results.push({ appId: app.id, outcome: "worker_no_previews" }); continue; }
     if (!buildsOnServer(app.buildMode)) { results.push({ appId: app.id, outcome: "previews_need_server_builds" }); continue; }
     const [targets, openPull, sameCommit, current] = await Promise.all([
       prisma.hostingTarget.findMany({ where: { appId: app.id, organizationId: app.organizationId, autoDeployBranch: { not: null } }, select: { autoDeployBranch: true } }),

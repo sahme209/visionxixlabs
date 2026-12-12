@@ -1,6 +1,6 @@
 /**
  * POST /api/hosting/agent/report   Authorization: Bearer <server credential>
- * Body: { facts?, rollouts?: [{ rolloutId, status: building|pulling|starting|healthy|failed, reason?, logTail?, builtImageId? }],
+ * Body: { facts?, rollouts?: [{ rolloutId, status: building|pulling|starting|healthy|failed, reason?, logTail?, builtImageId?, healthPath? }],
  *         logs?: [{ rolloutId, stream: build|deploy|app, lines }], metrics?: { cpuPercent, memoryUsedMb, ..., apps }, routes?: [{ domain, ok, issuer?, validTo?, error? }],
  *         traffic?: [{ slot, requests, status2xx..5xx, p50Ms, p95Ms, p99Ms, bytesOut, topPaths, probeOk, probeMs }],
  *         events?: [{ slot, rolloutId?, kind, detail }], jobs?: [{ runId?, slot, name, status, exitCode?, logTail?, startedAt?, finishedAt? }],

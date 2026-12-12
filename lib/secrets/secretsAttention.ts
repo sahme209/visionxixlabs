@@ -8,7 +8,7 @@
 import type { SecretConsumerView, SecretView } from "./secretsViews";
 import { consumerKindLabel, requestActionLabel, rotationLabel } from "./secretsPresentation";
 
-export type AttentionKind = "reused" | "blocked" | "overdue" | "stale_workloads" | "awaiting_approval" | "due_soon" | "unused";
+export type AttentionKind = "leaked" | "reused" | "blocked" | "overdue" | "stale_workloads" | "awaiting_approval" | "due_soon" | "unused";
 export type AttentionNext =
   | { kind: "rotate" }
   | { kind: "delete" }
@@ -27,7 +27,7 @@ export interface AttentionItem {
 }
 
 /** Lower comes first. */
-const ORDER: Record<AttentionKind, number> = { reused: 0, blocked: 1, overdue: 2, stale_workloads: 3, awaiting_approval: 4, due_soon: 5, unused: 6 };
+const ORDER: Record<AttentionKind, number> = { leaked: -1, reused: 0, blocked: 1, overdue: 2, stale_workloads: 3, awaiting_approval: 4, due_soon: 5, unused: 6 };
 
 /** Where a person redeploys or reruns a workload of this kind. */
 export function consumerHref(kind: string): { href: string; label: string } {
@@ -53,7 +53,15 @@ export function attentionItems(secrets: readonly SecretView[], recentlyBlocked: 
     const stale = s.consumers.filter((c) => !c.current);
     const base = { secretId: s.id, name: s.name, scope: s.scope };
     const blocked = !s.pending ? recentlyBlocked.find((b) => b.name === s.name && b.environmentId === s.environmentId) : undefined;
-    if (s.reusedInNonProduction && !s.pending) {
+    const leakedRunning = s.consumers.filter((c) => s.leak != null && c.version <= s.leak.version);
+    if (s.leak?.status === "live") {
+      items.push(s.pending?.status === "awaiting_approval"
+        ? { ...base, kind: "leaked", severity: "urgent", title: "Leaked value is still live: its replacement waits for approval", detail: `${leakDetail(s)} The new value applies by itself once someone other than the requester approves it.`, next: { kind: "open", href: "/control/governance", label: "Open approvals" } }
+        : { ...base, kind: "leaked", severity: "urgent", title: "Leaked value is still live", detail: `${leakDetail(s)} Set a new value now, and revoke the old one where it was issued.`, next: { kind: "rotate" } });
+    } else if (s.leak?.status === "running" && leakedRunning.length) {
+      const first = leakedRunning[0]!;
+      items.push({ ...base, kind: "leaked", severity: "urgent", title: `${plural(leakedRunning.length, "workload still runs", "workloads still run")} the leaked value`, detail: `${staleSummary(leakedRunning)}. They get version ${s.version} when they redeploy or run again; revoke the old value where it was issued once they have.`, next: { kind: "open", ...consumerHref(first.kind) } });
+    } else if (s.reusedInNonProduction && !s.pending) {
       items.push({ ...base, kind: "reused", severity: "urgent", title: "Production shares this value with a non-production environment", detail: "Anyone who can read that environment's workloads can read production's. Set a new production value.", next: { kind: "rotate" } });
     } else if (blocked) {
       items.push({ ...base, kind: "blocked", severity: "urgent", title: "The last change was refused", detail: `${blocked.detail}. The previous value is still live.`, next: { kind: "rotate" } });
@@ -73,6 +81,11 @@ export function attentionItems(secrets: readonly SecretView[], recentlyBlocked: 
   return items.sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || a.name.localeCompare(b.name) || a.scope.localeCompare(b.scope));
 }
 
+function leakDetail(s: SecretView): string {
+  const n = s.leak?.exposedWorkloads ?? 0;
+  return `Marked as leaked${s.leak?.note ? `: ${s.leak.note}` : ""}. ${n ? `${plural(n, "workload has", "workloads have")} received it in the last 30 days.` : "No workload has received it in the last 30 days."}`;
+}
+
 function staleSummary(stale: readonly SecretConsumerView[]): string {
   const shown = stale.slice(0, 2).map((c) => `${consumerKindLabel(c.kind).toLowerCase()} ${c.label} on v${c.version}`);
   return stale.length > 2 ? `${shown.join(", ")} and ${stale.length - 2} more` : shown.join(" and ");
@@ -84,6 +97,8 @@ export interface RailStop {
   current: boolean;
   /** Retired more than the rollback window ago: only the fingerprint is kept. */
   valueKept: boolean;
+  /** A person marked this version's value as leaked. */
+  leaked?: boolean;
   consumers: SecretConsumerView[];
 }
 
@@ -99,7 +114,7 @@ export function versionRail(s: SecretView, max = 5): RailStop[] {
   const stops: RailStop[] = [...known.values()]
     .filter((v) => v.version === s.version || v.restorable || byVersion.has(v.version))
     .sort((a, b) => a.version - b.version)
-    .map((v) => ({ version: v.version, fingerprint: v.fingerprint, current: v.version === s.version, valueKept: v.version === s.version || v.restorable, consumers: byVersion.get(v.version) ?? [] }));
+    .map((v) => ({ version: v.version, fingerprint: v.fingerprint, current: v.version === s.version, valueKept: v.version === s.version || v.restorable, consumers: byVersion.get(v.version) ?? [], ...(s.leak != null && v.version <= s.leak.version ? { leaked: true } : {}) }));
   // Workloads on a version that is no longer listed (older than the kept history) still belong on the rail.
   for (const [version, consumers] of byVersion) if (!known.has(version)) stops.push({ version, fingerprint: "", current: false, valueKept: false, consumers });
   stops.sort((a, b) => a.version - b.version);

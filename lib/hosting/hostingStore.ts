@@ -10,11 +10,15 @@ import { prisma } from "@/lib/db";
 import { AUTO_DOCKERFILE, autoBuildContext } from "@/lib/hosting/zeroConfig";
 import { agentRouting, automationAccessOf, routingOf } from "@/lib/hosting/hostingRouting";
 import { preDeployFor, preDeployOf } from "@/lib/hosting/hostingPreDeploy";
+import { autoscaleServer } from "@/lib/hosting/hostingAutoscaleStore";
 import { diskFor, diskOf, disksToRemove, instancesWithDisk } from "@/lib/hosting/hostingDisk";
+import { networkFor, privateHost, serverNetworks } from "@/lib/hosting/hostingNetwork";
+import { isWorkerRelease, workerOf } from "@/lib/hosting/hostingWorker";
 import { applyDiskReports, desiredDiskBackups } from "@/lib/hosting/hostingDiskBackupStore";
 import type { DiskReport } from "@/lib/hosting/hostingDiskBackups";
 import { memberAccessKey, memberAccessSecret, memberSignInOf } from "@/lib/hosting/hostingMemberAccess";
-import { alertOnEvent, alertOnFailedDeploy, alertOnJobRun, alertOnLiveDeploy, alertOnTraffic } from "@/lib/hosting/hostingAlertsStore";
+import { alertOnEvent, alertOnFailedDeploy, alertOnJobRun, alertOnLiveDeploy, alertOnServerDisk, alertOnTraffic } from "@/lib/hosting/hostingAlertsStore";
+import { parseStorage } from "@/lib/hosting/hostingStorage";
 import { checkReleaseRegressions } from "@/lib/hosting/hostingReleaseHealthStore";
 import { checkUsageLimits } from "@/lib/hosting/hostingUsageLimitsStore";
 import { reportRolloutToGitHub } from "@/lib/hosting/hostingGitHubStore";
@@ -161,7 +165,7 @@ export async function readDesiredState(server: HostingServerRow, now = new Date(
   // A branch preview nobody pushed to for two weeks stops.
   await expireIdleBranchPreviews(server, now).catch(() => undefined);
   const [targets, previewRows] = await Promise.all([
-    prisma.hostingTarget.findMany({ where: { serverId: server.id, organizationId: server.organizationId }, select: { slot: true, appId: true, instances: true, cpuLimit: true, memoryLimitMb: true, runJobs: true } }),
+    prisma.hostingTarget.findMany({ where: { serverId: server.id, organizationId: server.organizationId }, select: { id: true, slot: true, appId: true, environmentId: true, instances: true, cpuLimit: true, memoryLimitMb: true, runJobs: true, autoscale: true, autoscaledAt: true } }),
     prisma.hostingRollout.findMany({ where: { serverId: server.id, organizationId: server.organizationId, kind: { in: ["preview", "upload", "snapshot"] }, createdAt: { gt: new Date(now.getTime() - 30 * 86_400_000) } }, select: { slot: true, removedAt: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 500 }),
   ]);
   // A preview, folder-deploy or release-address slot is live while its newest rollout was not removed; removed ones are cleaned off the server for 7 days.
@@ -203,7 +207,7 @@ export async function readDesiredState(server: HostingServerRow, now = new Date(
   const routedAppIds = [...new Set(rows.map((r) => r.appId).filter((id): id is string => Boolean(id)))];
   const envIds = [...new Set(rows.map((r) => r.environmentId).filter((id): id is string => Boolean(id)))];
   const [routedApps, envTiers] = await Promise.all([
-    routedAppIds.length ? prisma.hostingApp.findMany({ where: { id: { in: routedAppIds }, organizationId: server.organizationId }, select: { id: true, routing: true, previewPasswordHash: true, buildCacheGeneration: true } }) : Promise.resolve([]),
+    routedAppIds.length ? prisma.hostingApp.findMany({ where: { id: { in: routedAppIds }, organizationId: server.organizationId }, select: { id: true, slug: true, routing: true, previewPasswordHash: true, buildCacheGeneration: true } }) : Promise.resolve([]),
     envIds.length ? prisma.environment.findMany({ where: { id: { in: envIds }, organizationId: server.organizationId }, select: { id: true, tier: true } }) : Promise.resolve([]),
   ]);
   // Sign in with V19: the app's key for its current version (a missing secret sends `key: null`, so nobody gets in).
@@ -218,30 +222,52 @@ export async function readDesiredState(server: HostingServerRow, now = new Date(
   const preDeployByApp = new Map(routedApps.map((a) => [a.id, preDeployOf(a.routing)]));
   // The persistent disk: mounted into releases (and their pre-deploy command and jobs) of the slot's own volume.
   const diskByApp = new Map(routedApps.map((a) => [a.id, diskOf(a.routing)]));
+  // Autoscaling: a release with autoscale on moves its copy count from its own load; never during a deploy or with a disk.
+  {
+    const busySlots = new Set(state.filter((x) => x.next || x.canary).map((x) => x.slot));
+    const diskApps = new Set([...diskByApp.entries()].filter(([, d]) => d).map(([id]) => id));
+    const scaled = await autoscaleServer(server, targets, { busySlots, diskApps }, now).catch(() => new Map<string, number>());
+    for (const t of targets) { const n = scaled.get(t.id); if (n !== undefined) t.instances = n; }
+  }
+  // Background workers: releases run without any address or routing, healthy once they keep running (agent 0.27.0).
+  const workerByApp = new Map(routedApps.map((a) => [a.id, workerOf(a.routing)]));
+  // Private networking: each environment its own network, previews their own; a release answers to <app>.internal there.
+  const slugByApp = new Map(routedApps.map((a) => [a.id, a.slug]));
+  const networkView = (row: { appId: string | null; kind: string; environmentId: string | null }) => {
+    const network = networkFor(row.kind, row.environmentId);
+    const host = network && row.kind === "release" && row.appId ? privateHost(slugByApp.get(row.appId) ?? "") : null;
+    return { ...(network ? { network } : {}), ...(host ? { privateHost: host } : {}) };
+  };
+  const isWorker = (row: { appId: string | null; kind: string } | null) => Boolean(row?.appId && isWorkerRelease(workerByApp.get(row.appId) ?? null, row.kind));
   const removeDisks = disksToRemove(routedApps.map((a) => ({ routing: a.routing, slots: targets.filter((t) => t.appId === a.id).map((t) => t.slot) })), now);
   const tierById = new Map(envTiers.map((e) => [e.id, e.tier]));
   const routingFor = (row: { appId: string | null; kind: string; environmentId: string | null }, domains: string[]) => {
     const app = row.appId ? routingByApp.get(row.appId) : undefined;
     return app ? agentRouting(app.rules, app.hash, row.kind, row.environmentId ? (tierById.get(row.environmentId) ?? null) : null, domains, row.environmentId, app.automation, app.member) : { redirects: [], headers: [], basicAuth: null };
   };
-  const [databaseEnv, dbState] = await Promise.all([databaseEnvLoader(server), desiredDatabases(server, now).catch(() => ({ databases: [], removeDatabases: [] }))]);
+  const [databaseEnv, dbState] = await Promise.all([databaseEnvLoader(server), desiredDatabases(server, now, targets).catch(() => ({ databases: [], removeDatabases: [] }))]);
   let fast = false;
   const view = async (r: RolloutRow | null, role: "current" | "next" | "canary") => {
     if (!r) return null;
     const row = byId.get(r.id)!;
     const watched = Boolean(row.logsWatchedUntil && row.logsWatchedUntil.getTime() > now.getTime());
     if (watched || role === "next") fast = true;
-    const host = defaultHost(r.slot, publicIp);
+    const worker = isWorker(row);
+    const host = worker ? null : defaultHost(r.slot, publicIp);
     const needsBuild = row.buildMode === "dockerfile" && !row.builtImageId;
     return {
       rolloutId: r.id, kind: row.kind, commitSha: r.commitSha, port: r.port, healthPath: r.healthPath,
+      // Automatic builds carry v19.json's deploy settings in the image; only they may steer a deploy (agent 0.25.0).
+      ...(row.buildMode === "dockerfile" && row.dockerfilePath === AUTO_DOCKERFILE ? { repoConfig: true } : {}),
       image: row.builtImageId ?? r.image,
       ...(needsBuild ? { build: { tag: buildImageTag(r.slot, r.commitSha), dockerfile: row.dockerfilePath ?? "Dockerfile", sourcePath: `/api/hosting/agent/source?rollout=${encodeURIComponent(r.id)}`, cacheGeneration: (row.appId ? cacheGenerationByApp.get(row.appId) : undefined) ?? 0 } } : {}),
-      domains: [...new Set([...(host ? [host] : []), ...r.domains])],
+      domains: worker ? [] : [...new Set([...(host ? [host] : []), ...r.domains])],
+      ...(worker ? { worker: true } : {}),
+      ...networkView(row),
       config: configPairs(r.config),
       secrets: [...await secretsFor(server.organizationId, { id: r.id, slot: r.slot, appId: row.appId, environmentId: row.environmentId }).catch(() => []), ...databaseEnv(row)],
       watchLogs: watched,
-      routing: routingFor(row, r.domains),
+      routing: worker ? { redirects: [], headers: [], basicAuth: null } : routingFor(row, r.domains),
       ...scaleFor(r.slot, row.kind, row.appId),
       ...preDeployView(role, row),
       ...diskView(r.slot, row),
@@ -276,13 +302,14 @@ export async function readDesiredState(server: HostingServerRow, now = new Date(
     const canary = canaryRow ? { ...(await view(s.canary, "canary"))!, canaryPercent: canaryPercent(canaryRow.canarySteps, canaryRow.canaryStep) } : null;
     const nextView = await view(s.next, "next");
     // Two versions can't share a persistent disk: with one, a release replaces the live version all at once.
-    const next = nextView && nextRow?.canaryState === "running" && nextRow.canarySteps.length && s.current && !hasDisk(nextRow) ? { ...nextView, canaryPercent: canaryPercent(nextRow.canarySteps, 0) } : nextView;
+    const next = nextView && nextRow?.canaryState === "running" && nextRow.canarySteps.length && s.current && !hasDisk(nextRow) && !isWorker(nextRow) ? { ...nextView, canaryPercent: canaryPercent(nextRow.canarySteps, 0) } : nextView;
     slotsView.push({ slot: s.slot, current: await view(s.current, "current"), canary, next, jobs, jobRequests: requested });
   }
   if (dbState.databases.some((d) => d.backup.token || d.restore) || dbState.removeDatabases.length) fast = true;
   // Backups of each environment's disk: the daily one once its hour passed, one asked for, a waiting restore.
   const diskBackups = await desiredDiskBackups(server, targets, diskByApp, now).catch(() => []);
-  return { slots: slotsView, remove, ...(removeDisks.length ? { removeDisks } : {}), ...(diskBackups.length ? { diskBackups } : {}), ...dbState, pollSeconds: fast ? 3 : 15 };
+  const networks = serverNetworks(targets.map((t) => t.environmentId), livePreviewSlots.length > 0 || rows.some((r) => r.kind !== "release"));
+  return { slots: slotsView, remove, networks, ...(removeDisks.length ? { removeDisks } : {}), ...(diskBackups.length ? { diskBackups } : {}), ...dbState, pollSeconds: fast ? 3 : 15 };
 }
 
 async function storeLogs(server: HostingServerRow, batches: LogBatch[]): Promise<void> {
@@ -441,7 +468,11 @@ export async function applyAgentReport(server: HostingServerRow, facts: ServerFa
   await prisma.hostingServer.update({ where: { id: server.id }, data: { lastSeenAt: now, ...(facts ? { facts: facts as object } : {}), ...(extra.routes ? { routeStatus: extra.routes as object[] } : {}) } }).catch(() => undefined);
   await storeLogs(server, extra.logs ?? []).catch(() => undefined);
   const drained = forwardLogs(server.organizationId, extra.logs ?? [], now);
-  if (extra.metrics) await storeMetrics(server, extra.metrics, now).catch(() => undefined);
+  if (extra.metrics) {
+    await storeMetrics(server, extra.metrics, now).catch(() => undefined);
+    const storage = facts?.storage ?? parseStorage((server.facts as { storage?: unknown } | null)?.storage);
+    await alertOnServerDisk(server.organizationId, { id: server.id, name: server.name }, { usedMb: extra.metrics.diskUsedMb, totalMb: extra.metrics.diskTotalMb }, storage);
+  }
   if (extra.traffic?.length) {
     await storeTraffic(server, extra.traffic, now).catch(() => undefined);
     await recordCanaryTraffic(server.id, server.organizationId, extra.traffic, now).catch(() => undefined);
@@ -464,6 +495,8 @@ export async function applyAgentReport(server: HostingServerRow, facts: ServerFa
     if (!row) continue;
     // A build finished: remember the exact image even if the rollout later fails its health check.
     if (report.builtImageId && !row.builtImageId) await prisma.hostingRollout.updateMany({ where: { id: row.id }, data: { builtImageId: report.builtImageId, ...(report.buildStats ? { buildStats: report.buildStats as unknown as object } : {}) } }).catch(() => undefined);
+    // v19.json's health check path for this commit (Automatic builds only), so probes and explanations use it.
+    if (report.healthPath && report.healthPath !== row.healthPath && row.dockerfilePath === AUTO_DOCKERFILE && !["healthy", "failed", "superseded", "removed", "cancelled"].includes(row.status)) await prisma.hostingRollout.updateMany({ where: { id: row.id }, data: { healthPath: report.healthPath } }).catch(() => undefined);
     if (!canMove(row.status as RolloutStatus, report.status)) continue;
     const terminal = report.status === "healthy" || report.status === "failed";
     const moved = await prisma.hostingRollout.updateMany({

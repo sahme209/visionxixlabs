@@ -1,4 +1,5 @@
 import "server-only";
+import { databaseNetworks } from "@/lib/hosting/hostingNetwork";
 /**
  * V19 Hosting one-click databases (IO): create, link, back up, restore and delete Postgres/Redis databases that the
  * server's agent runs; hand the agent what to run and the linked releases their connection URL; record its reports.
@@ -138,7 +139,7 @@ export async function removeDatabase(ctx: Ctx, id: unknown, confirmName: unknown
 type ServerRef = { id: string; organizationId: string };
 
 /** What this server should run: each database with its password and the backup or restore it owes. */
-export async function desiredDatabases(server: ServerRef, now = new Date()) {
+export async function desiredDatabases(server: ServerRef, now = new Date(), targets: Array<{ appId: string | null; environmentId: string }> = []) {
   const rows = await prisma.hostingDatabase.findMany({ where: { serverId: server.id, organizationId: server.organizationId, status: { not: "removed" } } });
   const databases = [];
   const remove: Array<{ id: string; slug: string }> = [];
@@ -146,7 +147,7 @@ export async function desiredDatabases(server: ServerRef, now = new Date()) {
     if (r.status === "removing") { remove.push({ id: r.id, slug: r.slug }); continue; }
     const password = await passwordOf(r);
     if (!password) continue;
-    databases.push({ id: r.id, slug: r.slug, kind: r.kind, password, backup: { token: backupToken(r, now), keep: r.backupKeep }, restore: restoreOf(r.restoreRequest) });
+    databases.push({ id: r.id, slug: r.slug, kind: r.kind, password, backup: { token: backupToken(r, now), keep: r.backupKeep }, restore: restoreOf(r.restoreRequest), networks: databaseNetworks(r, targets) });
   }
   return { databases, removeDatabases: remove };
 }
