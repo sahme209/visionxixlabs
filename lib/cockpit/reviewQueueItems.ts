@@ -9,8 +9,12 @@
 export interface CockpitReviewQueue {
   /** Production changes found in cloud audit logs that no V19 deploy explains and nobody has reviewed. */
   unexplainedChanges?: number;
-  /** Deploys, merges and emergency bypasses waiting for approval. */
+  /** Deploys waiting for approval. */
   deployApprovals?: number;
+  /** Pull request merges (and V19 Code merge-rule exceptions) waiting for approval. */
+  mergeApprovals?: number;
+  /** Emergency bypasses waiting for a second person. */
+  bypassApprovals?: number;
   /** Secret, flag and other settings changes (V19 Secrets, V19 Flags, /api/v1/changes) waiting for approval: same rules as deploys. */
   settingsChanges?: number;
   /** V19 Batch flow definition changes waiting for someone other than their author. */
@@ -53,6 +57,8 @@ export function reviewQueueItems(queue: CockpitReviewQueue | undefined): Cockpit
     rows.push({ key: "securityAlerts", count: queue.securityAlerts, href: SECURITY_ALERTS_HREF, label: `${plural(queue.securityAlerts, "security alert to check", "security alerts to check")}${high}` });
   }
   if (queue.deployApprovals) rows.push({ key: "deployApprovals", count: queue.deployApprovals, href: "/control/governance", label: plural(queue.deployApprovals, "deploy approval waiting", "deploy approvals waiting") });
+  if (queue.bypassApprovals) rows.push({ key: "bypassApprovals", count: queue.bypassApprovals, href: "/control/governance", label: plural(queue.bypassApprovals, "emergency bypass waiting", "emergency bypasses waiting") });
+  if (queue.mergeApprovals) rows.push({ key: "mergeApprovals", count: queue.mergeApprovals, href: "/control/governance", label: plural(queue.mergeApprovals, "merge approval waiting", "merge approvals waiting") });
   // A release run holding mid-deploy: steps before it already ran, so it comes right after deploy approvals.
   if (queue.releasePauses) rows.push({ key: "releasePauses", count: queue.releasePauses, href: "/control/processes?tab=releases", label: plural(queue.releasePauses, "release paused for a person", "releases paused for a person") });
   if (queue.settingsChanges) rows.push({ key: "settingsChanges", count: queue.settingsChanges, href: "/control/governance", label: plural(queue.settingsChanges, "secret or flag change to approve", "secret or flag changes to approve") });

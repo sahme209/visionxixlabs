@@ -171,3 +171,27 @@ describe("words", () => {
     expect(decideEndReason("approver_wrote_change")).toMatch(/worked on this change/);
   });
 });
+
+describe("hand-offs and Reach's change reviews", () => {
+  const withReviews = (reviews: Array<{ name: string; verdict: string }>, extra: Record<string, unknown> = {}) => pic({ code: { state: "read", files: 3, rollback: "likely_clean", reviews, ...extra } });
+
+  it("hands back when a review gets worse or a new one says look or stop", () => {
+    const seen = withReviews([{ name: "dependency", verdict: "look" }]);
+    expect(newRiskSince(seen, withReviews([{ name: "dependency", verdict: "look" }]))).toEqual([]);
+    expect(newRiskSince(seen, withReviews([{ name: "dependency", verdict: "stop" }]))).toEqual(["The dependency review now says: policy says stop."]);
+    expect(newRiskSince(seen, withReviews([{ name: "dependency", verdict: "look" }, { name: "Terraform", verdict: "look" }]))).toEqual(["The Terraform review now says: worth a look."]);
+    expect(newRiskSince(seen, withReviews([{ name: "dependency", verdict: "routine" }, { name: "Dockerfile", verdict: "routine" }]))).toEqual([]);
+    expect(newRiskSince(seen, withReviews([{ name: "dependency", verdict: "look" }], { reviewsFailed: ["workflow review"] }))).toEqual(["V19 could not run the workflow review this time."]);
+  });
+
+  it("compares no reviews against a picture kept before reviews counted", () => {
+    expect(newRiskSince(pic(), withReviews([{ name: "Dockerfile", verdict: "stop" }])).some((l) => /review/.test(l))).toBe(false);
+  });
+
+  it("keeps a standing hand-off away from a change a review says stop on", () => {
+    const limits = { maxFiles: 50, allowMigrations: false };
+    expect(overStandingLimits(withReviews([{ name: "Terraform", verdict: "look" }]), limits)).toEqual([]);
+    expect(overStandingLimits(withReviews([{ name: "Terraform", verdict: "stop" }]), limits)).toEqual(["The Terraform review says the policy says stop."]);
+    expect(overStandingLimits(withReviews([], { reviewsFailed: ["Dockerfile review"] }), limits)[0]).toMatch(/could not run the Dockerfile review/);
+  });
+});

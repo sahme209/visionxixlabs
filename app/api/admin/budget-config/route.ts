@@ -23,6 +23,8 @@ import {
   deleteBudgetConfig,
 } from "@/lib/workforce/pipelines/budgetConfigStore";
 
+import { recordV19Access } from "@/lib/security/v19Access";
+
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
@@ -37,6 +39,7 @@ export async function GET(req: NextRequest) {
   }
 
   const config = await loadBudgetConfig(organizationId);
+  await recordV19Access({ organizationId, by: session.user.email, surface: "run_budget_viewed" });
   return NextResponse.json({ ok: true, organizationId, config });
 }
 
@@ -98,6 +101,8 @@ export async function PUT(req: NextRequest) {
     correlationId,
   });
 
+  await recordV19Access({ organizationId: body.organizationId, by: session.user.email, surface: "run_budget_changed" });
+
   return NextResponse.json({
     ok: true,
     created: result.created,
@@ -125,6 +130,7 @@ export async function DELETE(req: NextRequest) {
   if (!result.ok) {
     return NextResponse.json({ ok: false, reason: result.reason }, { status: 404 });
   }
+  await recordV19Access({ organizationId, by: session.user.email, surface: "run_budget_changed" });
 
   return NextResponse.json({ ok: true });
 }

@@ -103,7 +103,7 @@ export default function HandbookPage() {
           title="How we"
           muted="build it."
           lead={<>
-          Seven practices a small team uses to ship serious AI-operations software.
+          Seven practices a small team uses to ship serious change-safety software.
           Not theory &mdash; what&apos;s in source control, what we&apos;ll defend in
           a PR review, what we&apos;ve learned to do (sometimes the hard way).
         </>}
