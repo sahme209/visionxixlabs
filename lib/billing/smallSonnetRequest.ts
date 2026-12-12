@@ -2,7 +2,7 @@ import {assertOnlineAIDispatch} from "@/lib/ai/installationDispatchMode";
 import "server-only";
 import { readGatewayMetadataText } from "./gatewayMetadataBodyBound";
 import { createHash } from "node:crypto";
-import { redact } from "@/lib/security/redaction";
+import { safeForModel } from "@/lib/ai/modelInput";
 import { denyIsolatedExternalIO } from "./isolatedApplication/runtime";
 import { applyMargin } from "./aiBillingMargin";
 import { publicBillingPolicyEnabled } from "./publicBillingConfig";
@@ -23,7 +23,7 @@ const dispatches = new WeakMap<object, Quote>();
 function deny(): never { throw Error("small_agent_request_unavailable"); }
 
 export function smallSonnetPayload(text: string, schemaHint: string) {
-  return { prompt: redact(text), system: redact(`Return valid JSON only. The required shape is: ${schemaHint}`) };
+  return { prompt: safeForModel(text), system: safeForModel(`Return valid JSON only. The required shape is: ${schemaHint}`) };
 }
 function digest(model: string, prompt: string, system: string, maxTokens: number): string {
   return createHash("sha256").update(JSON.stringify([model, prompt, system, maxTokens])).digest("hex");

@@ -11,19 +11,28 @@ import { record as recordAudit, type AuditAction } from "@/lib/audit/secureAudit
 import { id as idFactory } from "@/lib/domain/ids";
 import { prisma } from "@/lib/db";
 
-export type V19AccessSurface = "workspace_profile" | "api_key_minted" | "webhook_endpoint_created" | "webhook_endpoint_revoked";
+export type V19AccessSurface = "workspace_profile" | "api_key_minted" | "webhook_endpoint_created" | "webhook_endpoint_revoked"
+  | "webhook_deliveries_viewed" | "pipeline_run_viewed" | "run_budget_viewed" | "run_budget_changed";
+
+/** Looks, as opposed to changes: recorded once per person, workspace and UTC day. */
+const VIEW_SURFACES: ReadonlySet<V19AccessSurface> = new Set(["workspace_profile", "webhook_deliveries_viewed", "pipeline_run_viewed", "run_budget_viewed"]);
 
 const ACTION: Record<V19AccessSurface, AuditAction> = {
   workspace_profile: "v19_access.workspace_viewed",
   api_key_minted: "v19_access.api_key_minted",
   webhook_endpoint_created: "v19_access.webhook_endpoint_changed",
   webhook_endpoint_revoked: "v19_access.webhook_endpoint_changed",
+  webhook_deliveries_viewed: "v19_access.workspace_viewed",
+  pipeline_run_viewed: "v19_access.workspace_viewed",
+  run_budget_viewed: "v19_access.workspace_viewed",
+  run_budget_changed: "v19_access.setting_changed",
 };
 
 export const V19_ACCESS_ACTIONS: readonly AuditAction[] = [
   "v19_access.workspace_viewed",
   "v19_access.api_key_minted",
   "v19_access.webhook_endpoint_changed",
+  "v19_access.setting_changed",
 ];
 
 export const V19_ACCESS_WINDOW_DAYS = 90;
@@ -35,6 +44,10 @@ export function v19AccessLabel(surface: unknown): string {
     case "api_key_minted": return "Created an API key for this workspace";
     case "webhook_endpoint_created": return "Added a webhook endpoint";
     case "webhook_endpoint_revoked": return "Removed a webhook endpoint";
+    case "webhook_deliveries_viewed": return "Looked at a webhook endpoint's delivery history";
+    case "pipeline_run_viewed": return "Looked at a pipeline run's timings and cost";
+    case "run_budget_viewed": return "Looked at this workspace's run budget";
+    case "run_budget_changed": return "Changed this workspace's run budget";
     default: return "Reached this workspace from V19's back office";
   }
 }
@@ -73,7 +86,7 @@ export async function recordV19Access(input: {
   try {
     const day = (input.now ?? new Date()).toISOString().slice(0, 10);
     const correlationId = v19AccessCorrelation(input.surface, input.by, day);
-    if (input.surface === "workspace_profile") {
+    if (VIEW_SURFACES.has(input.surface)) {
       const seen = await prisma.secureAuditRecord.findFirst({
         where: { correlationId, organizationId: input.organizationId },
         select: { id: true },
