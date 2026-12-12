@@ -65,7 +65,7 @@ export function SecretsPanel({ active = true }: { active?: boolean }) {
                 <span className="block text-[12px] text-zinc-100"><i aria-hidden="true" className={`mr-1.5 inline-block size-1.5 rounded-full align-middle ${item.severity === "urgent" ? "bg-red-400" : "bg-sky-300"}`} />{item.title}</span>
                 <span className="block text-[12px] text-zinc-500"><span className="font-mono text-zinc-300">{item.name}</span> · {item.scope}{item.detail ? ` · ${item.detail}` : ""}</span>
               </span>
-              <button type="button" className="btn-secondary btn-quiet" onClick={() => void openCockpitPage(item.next.kind === "open" ? item.next.href : "/control/secrets")}>{item.next.kind === "open" ? item.next.label : item.kind === "reused" ? "Set a production value" : "Rotate in the cockpit"}<ExternalLink aria-hidden="true" size={13} /></button>
+              <button type="button" className="btn-secondary btn-quiet" onClick={() => void openCockpitPage(item.next.kind === "open" ? item.next.href : "/control/secrets")}>{item.next.kind === "open" ? item.next.label : item.kind === "reused" ? "Set a production value" : item.next.kind === "delete" ? "Delete in the cockpit" : "Rotate in the cockpit"}<ExternalLink aria-hidden="true" size={13} /></button>
             </li>)}
           </ol>
         </section>)}

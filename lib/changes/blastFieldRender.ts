@@ -3,7 +3,7 @@
  * their own copy of React, so this takes the caller's `createElement` as `h` and uses no hooks; the two
  * thin wrappers own the state (which rollout is shown, the clock).
  */
-import { bakeArc, type BfRollout, type BfScene } from "./blastField";
+import { bakeArc, bfOpenLabel, type BfRollout, type BfScene } from "./blastField";
 import type { CloseUp } from "../closeUp/closeUp";
 import { closeUpPick, renderCloseUp } from "../closeUp/closeUpRender";
 
@@ -16,6 +16,8 @@ export interface BfRenderOptions {
   onSelect: (key: string) => void;
   /** The stage whose close-up is open, and how to open another; without `onPickStage` stages are plain text. */
   pickedStage?: string | null; onPickStage?: (id: string | null) => void; closeUp?: CloseUp | null;
+  /** Takes the viewer to that stage's own row in the list of governed changes. Adds the close-up's button. */
+  onOpenStage?: (id: string) => void;
 }
 
 export function renderBlastField(h: BfH, scene: BfScene, rollout: BfRollout, opts: BfRenderOptions) {
@@ -56,7 +58,10 @@ export function renderBlastField(h: BfH, scene: BfScene, rollout: BfRollout, opt
               h("span", { className: "bf-stage-note" }, s.note),
               s.when ? h("span", { className: "bf-stage-when" }, s.when) : null)))),
         opts.onPickStage && scene.stages.length > 0 && !opts.closeUp ? h("p", { className: "cu-hint" }, "Click a stage to see it to the second.") : null)),
-    opts.closeUp ? renderCloseUp(h, opts.closeUp, { onClose: () => opts.onPickStage?.(null) }) : null,
+    opts.closeUp ? renderCloseUp(h, opts.closeUp, {
+      onClose: () => opts.onPickStage?.(null),
+      action: opts.onOpenStage ? { label: bfOpenLabel(scene.stages.find((x) => x.id === opts.closeUp!.id)?.state), onClick: () => opts.onOpenStage!(opts.closeUp!.id) } : null,
+    }) : null,
     h("div", { className: "bf-legend" },
       scene.counts.ok > 0 ? h("span", { className: "bf-legend-item" }, h("i", { className: "bf-key", "data-state": "applied" }), "Running the change") : null,
       scene.counts.run > 0 ? h("span", { className: "bf-legend-item" }, h("i", { className: "bf-key", "data-state": "baking" }), "Newest stage, still baking") : null,

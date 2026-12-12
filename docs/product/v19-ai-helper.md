@@ -139,3 +139,16 @@ AI (header badge, notice, "who are you", the hello reply), but it no longer read
 - V19's own model gets the same instruction in its prompt (`buildHelperPrompt`).
 
 Tests: `lib/v19Helper/__tests__/helperVoice.test.ts`.
+
+## Everyday questions (December 12, 2026)
+
+- Curated plain-words answers (`helperIntents.ts`) for password reset, two-step, deleting a workspace or account,
+  cancelling a plan, SSO, V19 Secrets, V19 Flags, runners, custom domains, your own AI key, desktop updates, deploy
+  slots, API keys, the Agent gateway, Insights, hosting an app, who approves and a failed deploy. A cockpit-only
+  feature asked on the desktop says "That's in the cockpit in your browser"; in the cockpit it opens the page.
+- A docs passage is used only when it covers at least 60% of the question's weight (`MIN_COVERAGE`), else the helper
+  says it's not sure. Sentences that look like code are never quoted (`CODE_LIKE`). "Explain this page" uses the page.
+- V19 Support (`docsAnswer` in `lib/supportAgent/tools.server.ts`) answers through `supportDocsAnswer`: the same
+  intents, else one short passage (≤480 characters), never a whole docs entry.
+
+Tests: `lib/v19Helper/__tests__/everydayAnswers.test.ts`.

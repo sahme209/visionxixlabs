@@ -95,9 +95,52 @@ describe("step history", () => {
     expect((out.body.data as Record<string, unknown>).stepHistory).toBeNull();
   });
 
-  it("doesn't read history for a plain pass", async () => {
+  it("doesn't read flaky history for a plain pass", async () => {
     m.findFirst.mockResolvedValue({ ...failedRow, status: "succeeded", steps: [] });
+    m.findMany.mockResolvedValue([]);
     expect(((await readTestJob("org", "job1")).body.data as Record<string, unknown>).stepHistory).toBeNull();
+    expect(m.groupBy).not.toHaveBeenCalled();
+  });
+});
+
+describe("steps slower than usual", () => {
+  const passed = (commit: string, ms: number) => ({ owner: "acme", name: "web", commitSha: commit.repeat(40), finishedAt: new Date("2026-12-07T10:00:00Z"), steps: [{ name: "Test", status: "succeeded", durationMs: ms }] });
+  const mine = { ...row, status: "succeeded", attempt: 1, attempts: null, steps: [{ name: "Test", status: "succeeded", durationMs: 300_000 }] };
+
+  it("names a step that took clearly longer than usual in the repository, from its passed runs only", async () => {
+    m.findFirst.mockResolvedValue(mine);
+    m.findMany.mockResolvedValue(["b", "c", "d", "e", "f", "0"].map((c) => passed(c, 170_000)));
+    const data = (await readTestJob("org", "job1")).body.data as Record<string, unknown>;
+    expect(data.slowSteps).toEqual([expect.objectContaining({ step: "Test", durationMs: 300_000, usualMs: 170_000, line: expect.stringContaining("It usually takes 2m 50s in this repository") })]);
+    expect(m.findMany.mock.calls[0]![0].where).toMatchObject({ organizationId: "org", status: "succeeded", owner: { equals: "acme" }, name: { equals: "web" } });
+  });
+
+  it("is null, not an empty list, when step times can't be read or the job is still running", async () => {
+    m.findFirst.mockResolvedValue(mine);
+    m.findMany.mockRejectedValue(new Error("db"));
+    const out = await readTestJob("org", "job1");
+    expect(out.status).toBe(200);
+    expect((out.body.data as Record<string, unknown>).slowSteps).toBeNull();
+    m.findMany.mockClear();
+    m.findFirst.mockResolvedValue({ ...mine, status: "running" });
+    expect(((await readTestJob("org", "job1")).body.data as Record<string, unknown>).slowSteps).toBeNull();
     expect(m.findMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("failing tests named from the log", () => {
+  it("names the failing tests of a failed job", async () => {
+    m.findFirst.mockResolvedValue({ ...row, status: "failed", attempt: 1, attempts: null, steps: [{ name: "Test", status: "failed", durationMs: 9000 }], logTail: " FAIL  src/cart.test.ts > adds tax\nAssertionError" });
+    m.findMany.mockResolvedValue([]);
+    const data = (await readTestJob("org", "job1")).body.data as Record<string, unknown>;
+    expect(data.failedTests).toMatchObject({ attempt: null, more: 0, tests: [{ name: "adds tax", file: "src/cart.test.ts" }], summary: "The log names 1 failing test." });
+  });
+
+  it("is null when the log names none, and for a plain pass", async () => {
+    m.findMany.mockResolvedValue([]);
+    m.findFirst.mockResolvedValue({ ...row, status: "failed", attempt: 1, attempts: null, steps: [], logTail: "exit code 1" });
+    expect(((await readTestJob("org", "job1")).body.data as Record<string, unknown>).failedTests).toBeNull();
+    m.findFirst.mockResolvedValue({ ...row, status: "succeeded", attempt: 1, attempts: null, steps: [], logTail: " FAIL  src/cart.test.ts > adds tax" });
+    expect(((await readTestJob("org", "job1")).body.data as Record<string, unknown>).failedTests).toBeNull();
   });
 });

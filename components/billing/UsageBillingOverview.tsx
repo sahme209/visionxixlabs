@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { MonthReceipt, ReceiptLine } from "@/lib/billing/monthReceipt";
 import { moneyText } from "@/lib/billing/requestReceipt";
 import type { ReactNode } from "react";
+import type { SpendMonth } from "@/lib/billing/spendByPerson";
 import { balanceParts, statementMoney, type MonthStatement } from "@/lib/billing/monthStatement";
 
 export interface BalanceFigures { totalCents: number; usedCents: number; heldCents: number; leftCents: number; includedCents: number; topUpCents: number }
@@ -89,13 +90,30 @@ function ReceiptRow({ line }: { line: ReceiptLine }) {
   );
 }
 
-/** Every dollar charged this month, one line each, linked to where it came from. */
-export function ReceiptCard({ receipt, month }: { receipt: MonthReceipt; month: string }) {
+/**
+ * Every dollar charged in a month, one line each, linked to where it came from. The month is this
+ * one or one of the 12 before it (plain GET form, works without scripts); owners and admins can
+ * download the month as CSV for the books.
+ */
+export function ReceiptCard({ receipt, month, choices = [], canDownload = false }: { receipt: MonthReceipt; month: SpendMonth; choices?: readonly SpendMonth[]; canDownload?: boolean }) {
+  const when = month.current ? "this month" : `in ${month.label}`;
   return (
-    <section className="ub-card ub-statement ub-receipt" aria-labelledby="receipt-heading">
-      <header><h2 id="receipt-heading" className="ub-title">{month} receipt</h2><span className="ub-note">Every charge this month, with where it came from</span></header>
+    <section className="ub-card ub-statement ub-receipt" id="receipt" aria-labelledby="receipt-heading">
+      <header><h2 id="receipt-heading" className="ub-title">{month.label} receipt</h2><span className="ub-note">Every charge {when}, with where it came from</span></header>
+      {choices.length > 0 ? (
+        <div className="ub-spend-bar ub-receipt-bar">
+          <form method="get" action="/control/usage-billing#receipt" className="ub-spend-pick">
+            <label htmlFor="receipt-month" className="ub-note">Month</label>
+            <select id="receipt-month" name="receiptMonth" defaultValue={month.key} className="ub-spend-select">
+              {choices.map((c) => <option key={c.key} value={c.key}>{c.current ? `${c.label} (so far)` : c.label}</option>)}
+            </select>
+            <button type="submit" className="ub-spend-button">Show</button>
+          </form>
+          {canDownload ? <a className="ub-spend-button" href={`/api/control/month-receipt?month=${month.key}&format=csv`} download>Download CSV</a> : null}
+        </div>
+      ) : null}
       <h3 className="ub-receipt-group">Paid by card</h3>
-      {!receipt.cardRead ? <p className="ub-note ub-receipt-empty">Payments couldn&apos;t be read.</p> : receipt.card.length === 0 ? <p className="ub-note ub-receipt-empty">Nothing paid by card this month.</p> : <ul className="ub-lines">{receipt.card.map((line) => <ReceiptRow key={line.key} line={line} />)}</ul>}
+      {!receipt.cardRead ? <p className="ub-note ub-receipt-empty">Payments couldn&apos;t be read.</p> : receipt.card.length === 0 ? <p className="ub-note ub-receipt-empty">Nothing paid by card {when}.</p> : <ul className="ub-lines">{receipt.card.map((line) => <ReceiptRow key={line.key} line={line} />)}</ul>}
       <h3 className="ub-receipt-group">Taken from your balance</h3>
       <ul className="ub-lines">{receipt.balance.map((line) => <ReceiptRow key={line.key} line={line} />)}</ul>
       <p className="ub-total ub-total-card"><span>Paid by card{receipt.invoicedCents > 0 ? ` · ${moneyText(receipt.invoicedCents)} more on invoice` : ""}</span><b>{receipt.cardCents === null ? "Unavailable" : moneyText(receipt.cardCents)}</b></p>
@@ -103,4 +121,3 @@ export function ReceiptCard({ receipt, month }: { receipt: MonthReceipt; month: 
     </section>
   );
 }
-
