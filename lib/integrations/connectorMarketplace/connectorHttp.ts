@@ -2,7 +2,8 @@
  * Connector marketplace over HTTP, shared by the desktop app (/api/desktop/connectors, Apps & Skills →
  * Connectors) and the cockpit (/api/control/connectors, Apps & Skills → Connectors) so both apply the
  * same rules, limits and audit. Callers resolve who is asking; this module does the rest.
- *   read    every catalog connector with its state and admin rule, plus custom servers (any member)
+ *   read    every catalog connector with its state, admin rule, tools and the Agent's last 7 days of calls
+ *           through it (from the audit log, no arguments), plus custom servers (any member)
  *   action  connect { connectorId, token? }, connect_custom { url, title?, token? }, disconnect { serverId },
  *           set_mode { key, mode }, tool_rule { serverId, tool, rule: on|ask|off } (owners and admins), request { connectorId, note? } (any member)
  * Tokens are stored encrypted and never returned. Every change is written to the audit log.
@@ -12,6 +13,8 @@ import { prisma } from "@/lib/db";
 import { consumeToken } from "@/lib/api/rateLimiter";
 import { recordRequiredAudit } from "@/lib/audit/requiredAudit";
 import { id } from "@/lib/domain/ids";
+import { prismaAuditStore } from "@/lib/audit/auditStore.prisma";
+import { ACTIVITY_WINDOW_DAYS, summarizeConnectorActivity, type ConnectorActivity } from "./connectorActivity";
 import {
   connectCatalogConnector, connectCustomServer, disconnectServer, listWorkspaceConnectors, requestConnector, setConnectorMode, setToolRule,
   type ActorContext, type AuditFn, type ConnectorRepo,
@@ -28,9 +31,17 @@ function auditFor(ctx: ActorContext): AuditFn {
   });
 }
 
+/** The Agent's connector calls in the last week. Best-effort: the board still loads without them. */
+async function recentActivity(organizationId: string): Promise<Map<string, ConnectorActivity>> {
+  try {
+    const records = await prismaAuditStore.query({ organizationId: id.organization(organizationId), action: "connector.tool_call", sinceIso: new Date(Date.now() - ACTIVITY_WINDOW_DAYS * 86_400_000).toISOString(), limit: 1000 });
+    return summarizeConnectorActivity(records.map((r) => ({ occurredAt: r.occurredAt, outcome: r.outcome, detail: (r.detail ?? null) as Record<string, unknown> | null })));
+  } catch { return new Map(); }
+}
+
 export async function readConnectorBoard(ctx: ActorContext): Promise<ConnectorHttpOut> {
   try {
-    const data = await listWorkspaceConnectors(repo(), ctx);
+    const data = await listWorkspaceConnectors(repo(), ctx, await recentActivity(ctx.organizationId));
     return { status: 200, body: { ok: true, data: { ...data, canManage: ctx.canManage } } };
   } catch { return { status: 503, body: { ok: false, error: "connectors_unavailable" } }; }
 }

@@ -2,8 +2,9 @@
  * What needs a person's attention on the Connectors page, most urgent first, shared by the cockpit and
  * the desktop app so both put the same next action at the top. Pure: no React, server or native imports.
  *
- * Order: connections the Agent can't use any more (its calls through them fail), then sign-ins left
- * unfinished, then team requests an admin can answer, then a member's own open request.
+ * Order: connections the Agent can't use any more (its calls through them fail), then connected ones
+ * whose latest calls keep failing, then sign-ins left unfinished, then team requests an admin can
+ * answer, then a member's own open request.
  */
 import type { ConnectorStateId } from "./connectorLabels";
 
@@ -11,10 +12,14 @@ export interface AttentionCheck { at: string | null; outcome: string | null; det
 export interface AttentionConnector {
   id: string; name: string; state: ConnectorStateId; connection: { kind: string };
   lastCheck?: AttentionCheck | null; request: { at: string; note: string | null; byYou: boolean } | null;
+  activity?: { failingStreak: number; recent: ReadonlyArray<{ reason: string | null }> } | null;
 }
-export interface AttentionCustom { id: string; title: string; state: ConnectorStateId; lastCheck?: AttentionCheck | null }
+export interface AttentionCustom { id: string; title: string; state: ConnectorStateId; lastCheck?: AttentionCheck | null; activity?: AttentionConnector["activity"] }
 
-export type AttentionKind = "broken" | "sign_in" | "request" | "your_request";
+/** The Agent's latest calls in a row that failed before a connector shows under Needs you. */
+export const FAILING_STREAK = 3;
+
+export type AttentionKind = "broken" | "failing" | "sign_in" | "request" | "your_request";
 export interface AttentionItem {
   key: string; kind: AttentionKind; tone: "urgent" | "waiting" | "info";
   /** Catalog id, or the custom server id when `custom` is true. */
@@ -46,6 +51,7 @@ export function connectorAttention(input: { connectors: readonly AttentionConnec
       reason: `${brokenReason(c.lastCheck)} The Agent can't use it until it's reconnected.${fix}`,
       action: canManage ? { kind: "connect", label: "Connect again" } : null,
     });
+    else if (c.state === "connected" && (c.activity?.failingStreak ?? 0) >= FAILING_STREAK) items.push(failing(c.id, false, c.name, c.activity!, canManage, { kind: "connect", label: "Check again" }));
     else if (c.state === "pending_sign_in") items.push({
       key: `sign_in:${c.id}`, kind: "sign_in", tone: "waiting", id: c.id, custom: false, title: `Sign-in to ${c.name} isn't finished`,
       reason: canManage ? "Someone started connecting it but the browser sign-in didn't complete." : "An admin started connecting it.",
@@ -70,9 +76,19 @@ export function connectorAttention(input: { connectors: readonly AttentionConnec
       reason: `${brokenReason(s.lastCheck)} The Agent can't use it until the server answers again.${canManage ? " Remove it and add it again if its address changed." : fix}`,
       action: canManage ? { kind: "open", label: "Show" } : null,
     });
+    else if (s.state === "connected" && (s.activity?.failingStreak ?? 0) >= FAILING_STREAK) items.push(failing(s.id, true, s.title, s.activity!, canManage, { kind: "open", label: "Show" }));
   }
-  const rank: Record<AttentionKind, number> = { broken: 0, sign_in: 1, request: 2, your_request: 3 };
+  const rank: Record<AttentionKind, number> = { broken: 0, failing: 1, sign_in: 2, request: 3, your_request: 4 };
   return items.sort((a, b) => rank[a.kind] - rank[b.kind] || a.title.localeCompare(b.title));
+}
+
+function failing(id: string, custom: boolean, name: string, activity: NonNullable<AttentionConnector["activity"]>, canManage: boolean, action: AttentionItem["action"]): AttentionItem {
+  const last = activity.recent[0]?.reason;
+  return {
+    key: `failing:${custom ? "custom:" : ""}${id}`, kind: "failing", tone: "urgent", id, custom, title: `The Agent's calls to ${name} keep failing`,
+    reason: `The last ${activity.failingStreak} calls failed.${last ? ` ${last}` : ""} The connection itself still checks out.${canManage ? "" : " An owner or admin can look into it."}`,
+    action: canManage ? action : null,
+  };
 }
 
 /** "Checked 5 min ago": when V19 last confirmed the connection, so nothing looks fresher than it is. */

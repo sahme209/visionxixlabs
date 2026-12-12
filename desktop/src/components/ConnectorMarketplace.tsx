@@ -19,6 +19,7 @@ import {
   CONNECTOR_CATEGORIES, CONNECTOR_MODE_OPTIONS, CONNECTOR_STATE_LABEL, CONNECTOR_STATUS_HELP, CONNECTOR_STATUS_LABEL, TOOL_RULE_OPTIONS, connectorErrorText, toolRuleSummary,
 } from "../../../lib/integrations/connectorMarketplace/connectorLabels";
 import { checkedAgo, connectorAttention, type AttentionItem } from "../../../lib/integrations/connectorMarketplace/connectorAttention";
+import { activityLine, agoShort, type ConnectorActivity } from "../../../lib/integrations/connectorMarketplace/connectorActivity";
 
 const CATEGORIES = CONNECTOR_CATEGORIES;
 const STATUS_LABEL = CONNECTOR_STATUS_LABEL;
@@ -188,6 +189,19 @@ export function ConnectorMarketplace({ query, compact = false, onShowAll, onOpen
     </div>;
   }
 
+  function activityList(name: string, a: ConnectorActivity | null | undefined) {
+    if (!a || a.recent.length === 0) return <p className="connector-help">The Agent hasn't called {name} in the last 7 days.</p>;
+    return <div className="connector-activity">
+      <p className="connector-help"><strong>Agent activity</strong> · {activityLine(a)}{a.approved ? ` · ${a.approved} approved by a person` : ""}</p>
+      <ul aria-label={`${name} recent calls`}>{a.recent.map((e, i) => <li key={`${e.at}-${i}`} data-ok={e.ok}>
+        <span className="connector-dot" data-state={e.ok ? "connected" : "needs_reconnect"} aria-hidden />
+        <code>{e.tool}</code>
+        <small>{e.ok ? "worked" : e.reason ?? "failed"}{e.approvedByPerson ? " · approved by a person" : ""}</small>
+        <small className="connector-activity-when">{agoShort(e.at, now)}</small>
+      </li>)}</ul>
+    </div>;
+  }
+
   function detail(c: MarketplaceConnector) {
     const conn = c.connection; const host = hostOf(c); const via = conn.kind === "via" ? byId.get(conn.via) : null;
     return <section className="connector-detail" aria-label={`${c.name} details`}>
@@ -206,6 +220,7 @@ export function ConnectorMarketplace({ query, compact = false, onShowAll, onOpen
       {conn.kind === "via" && <p className="connector-help">{c.name} has no official server of its own yet. {via?.state === "connected" ? `${via.name} is connected: turn on the ${c.name} actions in ${via.name}, and the Agent can use them.` : `Connect ${via?.name ?? conn.via}, then turn on the ${c.name} actions there.`} {via && via.state !== "connected" && <button type="button" className="connector-link" onClick={() => select({ kind: "catalog", id: via.id })}>Open {via.name}</button>}</p>}
       {conn.kind === "local" && <p className="connector-help">Runs on a person's own computer ({conn.packageType}: <code>{conn.package}</code>). The cloud Agent can't use it yet. {conn.repositoryUrl && <button type="button" className="connector-link" onClick={() => void open(conn.repositoryUrl as string).catch(() => setNotice("The link couldn't be opened."))}>Review the source ↗</button>}</p>}
       {(conn.kind === "remote" || conn.kind === "via") && modeControl(c.id, c.mode, c.name)}
+      {conn.kind === "remote" && c.state === "connected" && activityList(c.name, c.activity)}
       {conn.kind === "remote" && c.state === "connected" && c.serverId && toolRules(c.serverId, c.name, c.tools)}
       {conn.kind === "remote" && canManage && c.state !== "blocked" && <div className="connector-actions">
         <button type="button" className="btn-primary" disabled={busy !== null} onClick={() => void connect(c)}>{busy === c.id ? "Connecting…" : c.state === "connected" ? "Check again" : c.state === "not_connected" ? `Connect ${c.name}` : "Connect again"}</button>
@@ -231,6 +246,7 @@ export function ConnectorMarketplace({ query, compact = false, onShowAll, onOpen
       <header><div><h3>{s.title}</h3><p>{s.host} · added by your workspace</p></div><button type="button" className="connector-close" aria-label="Close details" onClick={() => select(null)}><X size={14} aria-hidden /></button></header>
       <dl className="connector-facts"><div><dt>Status</dt><dd><span className="connector-dot" data-state={s.state} aria-hidden />{STATE_LABEL[s.state]}</dd></div><div><dt>Tools</dt><dd>{s.toolCount} ({s.readOnlyToolCount} read-only)</dd></div></dl>
       {modeControl(s.key, s.mode, s.title)}
+      {s.state === "connected" && activityList(s.title, s.activity)}
       {s.state === "connected" && toolRules(s.id, s.title, s.tools)}
       {canManage && <div className="connector-actions"><button type="button" className="btn-secondary" disabled={busy !== null} onClick={() => void act(`dis:${s.id}`, { action: "disconnect", serverId: s.id }, `${s.title} removed.`)}>Remove</button></div>}
     </section>;
@@ -290,7 +306,7 @@ export function ConnectorMarketplace({ query, compact = false, onShowAll, onOpen
         <span className="connector-card-summary">{c.summary}</span>
       </button>
       <div className="connector-card-foot">
-        <span className="connector-state"><span className="connector-dot" data-state={stateText(c).state} aria-hidden />{stateText(c).label}{c.state === "connected" && checkedAgo(c.lastCheck?.at, now) ? ` · ${checkedAgo(c.lastCheck?.at, now)}` : ""}</span>
+        <span className="connector-state"><span className="connector-dot" data-state={stateText(c).state} aria-hidden />{stateText(c).label}{c.state === "connected" && activityLine(c.activity) ? ` · ${activityLine(c.activity)}` : c.state === "connected" && checkedAgo(c.lastCheck?.at, now) ? ` · ${checkedAgo(c.lastCheck?.at, now)}` : ""}</span>
         <span className="connector-card-action">{primaryAction(c)}</span>
       </div>
     </li>)}</ul>}

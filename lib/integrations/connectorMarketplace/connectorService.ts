@@ -9,6 +9,7 @@
 import "server-only";
 import { checkMcpServer, type McpCheckResult } from "@/lib/integrations/mcp/mcpConnectionCheck";
 import { CONNECTOR_CATALOG, findConnector, type ConnectorCatalogEntry } from "./catalog";
+import type { ConnectorActivity } from "./connectorActivity";
 import { DEFAULT_CONNECTOR_MODE, approvedAfterCheck, connectorPolicyKey, defaultModeFor, isConnectorMode, isToolRule, toolRuleOf, type ConnectorMode, type ToolRule } from "./connectorPolicy";
 import {
   authorizationHeader, connectorOAuthRedirectUrl, finishConnectorOAuth, hashState, normalizeToken, openCredential,
@@ -63,9 +64,11 @@ export interface ConnectorView {
   state: ConnectorState; mode: ConnectorMode; serverId: string | null; toolCount: number; readOnlyToolCount: number;
   lastCheck: { at: string | null; outcome: string | null; detail: string | null } | null;
   tools: ToolView[];
+  /** What the Agent did through it in the last 7 days; null when nothing ran. */
+  activity: ConnectorActivity | null;
   request: { at: string; note: string | null; byYou: boolean } | null;
 }
-export interface CustomServerView { id: string; key: string; title: string; host: string; state: ConnectorState; mode: ConnectorMode; toolCount: number; readOnlyToolCount: number; authKind: string; lastCheck: ConnectorView["lastCheck"]; tools: ToolView[] }
+export interface CustomServerView { id: string; key: string; title: string; host: string; state: ConnectorState; mode: ConnectorMode; toolCount: number; readOnlyToolCount: number; authKind: string; lastCheck: ConnectorView["lastCheck"]; tools: ToolView[]; activity: ConnectorActivity | null }
 
 function rowState(row: ServerRow | undefined, mode: ConnectorMode): ConnectorState {
   if (mode === "blocked") return "blocked";
@@ -78,7 +81,7 @@ const lastCheck = (row: ServerRow | undefined) => row ? { at: row.lastCheckAt?.t
 const policyMode = (p: PolicyRow | undefined, fallback: ConnectorMode = DEFAULT_CONNECTOR_MODE): ConnectorMode => (p && isConnectorMode(p.mode) ? p.mode : fallback);
 
 /** The full marketplace for one workspace: every catalog entry with its state, plus custom servers. */
-export async function listWorkspaceConnectors(repo: ConnectorRepo, ctx: ActorContext): Promise<{ connectors: ConnectorView[]; custom: CustomServerView[] }> {
+export async function listWorkspaceConnectors(repo: ConnectorRepo, ctx: ActorContext, activity: ReadonlyMap<string, ConnectorActivity> = new Map()): Promise<{ connectors: ConnectorView[]; custom: CustomServerView[] }> {
   const [rows, policies] = await Promise.all([
     repo.workspaceMcpServer.findMany({ where: { organizationId: ctx.organizationId }, select: serverSelect, take: MAX_CONNECTED_SERVERS, orderBy: { createdAt: "asc" } }),
     repo.workspaceConnectorPolicy.findMany({ where: { organizationId: ctx.organizationId }, take: 500 }),
@@ -89,14 +92,14 @@ export async function listWorkspaceConnectors(repo: ConnectorRepo, ctx: ActorCon
     const row = byCatalog.get(entry.id), policy = byKey.get(entry.id), mode = policyMode(policy);
     return {
       id: entry.id, name: entry.name, publisher: entry.publisher, category: entry.category, status: entry.status, auth: entry.auth, summary: entry.summary, connection: entry.connection,
-      state: rowState(row, mode), mode, serverId: row?.id ?? null, toolCount: row?.toolNames.length ?? 0, readOnlyToolCount: row?.readOnlyTools.length ?? 0, lastCheck: lastCheck(row), tools: toolViews(row),
+      state: rowState(row, mode), mode, serverId: row?.id ?? null, toolCount: row?.toolNames.length ?? 0, readOnlyToolCount: row?.readOnlyTools.length ?? 0, lastCheck: lastCheck(row), tools: toolViews(row), activity: row ? activity.get(row.registryName) ?? null : null,
       request: policy?.requestedAt ? { at: policy.requestedAt.toISOString(), note: policy.requestNote, byYou: policy.requestedByUserId === ctx.userId } : null,
     };
   });
   const custom = rows.filter((r) => !r.catalogId).map((r): CustomServerView => {
     const key = connectorPolicyKey(r), mode = policyMode(byKey.get(key), defaultModeFor(r));
     let host = ""; try { host = new URL(r.remoteUrl).host; } catch { /* stored URLs are validated on write */ }
-    return { id: r.id, key, title: r.title, host, state: rowState(r, mode), mode, toolCount: r.toolNames.length, readOnlyToolCount: r.readOnlyTools.length, authKind: r.authKind, lastCheck: lastCheck(r), tools: toolViews(r) };
+    return { id: r.id, key, title: r.title, host, state: rowState(r, mode), mode, toolCount: r.toolNames.length, readOnlyToolCount: r.readOnlyTools.length, authKind: r.authKind, lastCheck: lastCheck(r), tools: toolViews(r), activity: activity.get(r.registryName) ?? null };
   });
   return { connectors, custom };
 }
