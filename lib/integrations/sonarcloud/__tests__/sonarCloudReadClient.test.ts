@@ -13,6 +13,15 @@ describe("SonarCloud", () => {
     const g = parseSonarGate({ projectStatus: { status: "ERROR", conditions: [{ status: "ERROR", metricKey: "new_coverage" }, { status: "OK", metricKey: "new_bugs" }, { status: "ERROR", metricKey: "<script>" }] } });
     expect(g).toEqual({ status: "ERROR", failedConditions: ["new_coverage"] });
   });
+  it("reads a public project with no token and sends no authorization header", async () => {
+    const fetch = vi.fn(async () => Response.json({ projectStatus: { status: "OK", conditions: [] } }));
+    vi.stubGlobal("fetch", fetch);
+    await new SonarCloudReadClient("acme_web", null).qualityGate();
+    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://sonarcloud.io/api/qualitygates/project_status?projectKey=acme_web");
+    expect(new Headers(init.headers).has("authorization")).toBe(false);
+    vi.unstubAllGlobals();
+  });
   it("sends a bearer token and optional branch to the fixed host", async () => {
     const fetch = vi.fn(async () => Response.json({ projectStatus: { status: "OK", conditions: [] } }));
     vi.stubGlobal("fetch", fetch);

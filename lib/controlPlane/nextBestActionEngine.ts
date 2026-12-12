@@ -287,7 +287,7 @@ export function computeNextBestActions(input: NextBestActionInput): NextBestActi
     priority: 10,
     riskLevel: "low",
     sourceSystem: "documentation",
-    route: "/docs/setup",
+    route: "/docs/getting-started",
     actionType: "navigate",
     canRunNow: true,
   }));

@@ -30,6 +30,9 @@ import { openSecretFindings, secretPlace, type SecretEvidence } from "@/lib/inte
 import { decideDependencies, dependencySummary, type DependencyEvidence } from "@/lib/integrations/forgejo/dependencyRule";
 import { freshnessLine, NEEDS_SIGNED_UPDATE_TEXT } from "@/lib/integrations/forgejo/upToDateRule";
 import { codePageContext, SEGMENT } from "../../../../codeAccess";
+import { ReactionBar, ReviewersPanel } from "@/components/cockpit/code/CodeCollabBits";
+import { ownersToRequest, reviewerSentence, reviewerSummary } from "@/lib/integrations/forgejo/reviewRequests";
+import { readReactions } from "@/lib/integrations/forgejo/collaborationStore";
 
 export const dynamic = "force-dynamic";
 
@@ -266,6 +269,13 @@ export default async function CodePullPage({ params, searchParams }: { params: P
     line: waitingLine({ headSha: waitingEntry.headSha, enqueuedAt: waitingEntry.enqueuedAt, viaQueue: waitingEntry.reason === VIA_QUEUE }, waitingEntry.reasonContexts),
   } : null;
   const lastAutoMerge = pull.state === "open" ? queue?.autoRecent.find((entry) => entry.number === pull.number && entry.reason !== "auto:merged") ?? null : null;
+  const requested = pull.requestedReviewers ?? [];
+  const ownerLogins = data.codeOwners?.complete ? [...new Set(data.codeOwners.files.flatMap((file) => file.owners))] : [];
+  const humanReviews = data.reviews.filter((review) => data.botLogin === null || review.login.toLowerCase() !== data.botLogin);
+  const reviewerLines = reviewerSummary({ requested, reviews: humanReviews, owners: ownerLogins, author: pull.authorLogin });
+  const ownersMissing = pull.state === "open" ? ownersToRequest({ owners: data.codeOwners, author: pull.authorLogin, botLogin: data.botLogin, alreadyRequested: requested, reviewed: humanReviews.filter((review) => review.state.toUpperCase() !== "REQUEST_REVIEW" && !review.stale).map((review) => review.login) }) : [];
+  const reactions = await readReactions(organizationId, data.repository.id, [`pull:${pull.number}`, ...data.comments.map((comment) => `comment:${comment.id}`)], userId);
+  const reactionsFor = (subject: string) => (reactions ? reactions[subject] ?? [] : null);
   const timeline = [
     ...data.reviews.filter((review) => review.state === "APPROVED" || review.state === "REQUEST_CHANGES" || review.body.trim()).map((review) => ({ kind: "review" as const, at: review.submittedAt ?? "", review })),
     ...data.comments.map((comment) => ({ kind: "comment" as const, at: comment.createdAt ?? "", comment })),
@@ -349,6 +359,7 @@ export default async function CodePullPage({ params, searchParams }: { params: P
             <article className="overflow-hidden rounded-xl border border-white/10">
               <header className="border-b border-white/10 bg-white/[0.03] px-4 py-2 text-[12px] text-zinc-400"><span className="font-medium text-zinc-200">{pull.authorLogin}</span> opened this {relativeTime(pull.createdAt)}</header>
               <div className="px-4 py-4">{pull.body.trim() ? <CodeMarkdown source={pull.body} /> : <p className="cockpit-empty-line">No description provided.</p>}</div>
+              <div className="border-t border-white/5 px-4 py-2"><ReactionBar repository={repository} subject={`pull:${pull.number}`} initial={reactionsFor(`pull:${pull.number}`)} /></div>
             </article>
 
             <ol className="space-y-3 border-l border-white/10 pl-4">
@@ -393,6 +404,7 @@ export default async function CodePullPage({ params, searchParams }: { params: P
                     <article className="overflow-hidden rounded-xl border border-white/10">
                       <header className="flex items-center gap-2 border-b border-white/10 bg-white/[0.03] px-4 py-2 text-[12px] text-zinc-400"><span className="font-medium text-zinc-200">{author}</span>{via && <Pill tone="sky">via V19</Pill>}<span>commented {relativeTime(comment.createdAt)}</span></header>
                       <div className="px-4 py-3"><CodeMarkdown source={body} /></div>
+                      <div className="border-t border-white/5 px-4 py-2"><ReactionBar repository={repository} subject={`comment:${comment.id}`} initial={reactionsFor(`comment:${comment.id}`)} /></div>
                     </article>
                   </li>
                 );
@@ -443,6 +455,10 @@ export default async function CodePullPage({ params, searchParams }: { params: P
           </div>
 
           <aside className="space-y-4">
+            <Card title="Reviewers" icon={<Users aria-hidden className="h-4 w-4 text-sky-300" />}>
+              <p className="mb-3 text-[12px] text-zinc-400">{reviewerSentence(reviewerLines, ownersMissing)}</p>
+              <ReviewersPanel repository={repository} number={pull.number} lines={reviewerLines} ownersMissing={ownersMissing} assignees={data.assignees.filter((login) => login.toLowerCase() !== pull.authorLogin.toLowerCase() && login.toLowerCase() !== data.botLogin)} open={pull.state === "open"} />
+            </Card>
             {queue && pull.state === "open" && <QueueCard queue={queue} current={pull.number} baseRef={pull.baseRef} owner={owner} repo={repo} />}
             {history && <HistoryCard history={history} owner={owner} repo={repo} />}
             {data.secrets && pull.state === "open" && <SecretsCard secrets={data.secrets} repository={repository} number={pull.number} canManage={canManage} owner={owner} repo={repo} />}

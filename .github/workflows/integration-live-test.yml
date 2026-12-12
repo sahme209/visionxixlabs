@@ -4,7 +4,9 @@ name: Integration live test (manual)
 # so a provider can move from preview to live. Manual only. The account secret comes from a repository
 # secret named LIVE_SECRET_<PROVIDER> (for example LIVE_SECRET_BUILDKITE): either a bare token, which is
 # passed as the "token" field, or a JSON object of the provider's secret fields. Non-secret settings
-# (org, project, branch, URLs) come from the run form. Reads only; the harness never writes to the vendor.
+# (org, project, branch, URLs) come from the run form. Keyless providers (Statuspage, public SonarCloud
+# projects) need no secret: with none set, only the form settings are passed. Reads only; the harness
+# never writes to the vendor.
 on:
   workflow_dispatch:
     inputs:
@@ -42,8 +44,10 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$LIVE_PROVIDER" =~ ^[a-z_]{2,40}$ ]] || { echo "bad provider id"; exit 1; }
-          [ -n "$LIVE_SECRET" ] || { echo "Repository secret LIVE_SECRET_${LIVE_PROVIDER^^} is not set"; exit 1; }
-          if [[ "$LIVE_SECRET" == "{"* ]]; then
+          if [ -z "$LIVE_SECRET" ]; then
+            echo "No LIVE_SECRET_${LIVE_PROVIDER^^}: running keyless with the form settings only"
+            LIVE_INPUT=$(jq -cn --argjson s "$SETTINGS" '$s')
+          elif [[ "$LIVE_SECRET" == "{"* ]]; then
             LIVE_INPUT=$(jq -cn --argjson s "$SETTINGS" --argjson k "$LIVE_SECRET" '$s + $k')
           else
             LIVE_INPUT=$(jq -cn --argjson s "$SETTINGS" --arg t "$LIVE_SECRET" '$s + {token: $t}')
