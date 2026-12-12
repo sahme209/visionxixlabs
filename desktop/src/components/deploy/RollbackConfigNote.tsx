@@ -46,6 +46,7 @@ export function RollbackConfigNote({ executionId, onChoice }: { executionId: str
       <p className="text-zinc-500">
         {report.variables === "restored" ? "Plain configuration goes back with it." : "Plain configuration stays as it is now."}
       </p>
+      {report.servingNote && <p aria-label="What the service says it serves" className="text-amber-200">{report.servingNote}</p>}
       {report.migrations && (
         <div aria-label="Database migrations since then">
           <p className={migrationsNeedAttention(report.migrations) ? "text-zinc-100" : "text-zinc-400"}>{report.migrations.sentence}</p>

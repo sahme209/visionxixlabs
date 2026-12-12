@@ -74,6 +74,8 @@ export interface KubeInputFile {
   before: string | null;
   /** Text at the commit under review; null when the change removes the file. */
   after: string | null;
+  /** Shown beside a file that was read (for example: "Rendered by helm in CI"). */
+  note?: string;
   /** Why the text could not be fetched; the file is then "not checked". */
   unreadable?: string | null;
 }

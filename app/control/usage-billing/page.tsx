@@ -92,9 +92,18 @@ function creditTransactionSummary(transaction: CreditTransaction) {
   return details.join(" · ");
 }
 
+const NEWEST_PAYMENTS = 12;
+const ALL_PAYMENTS = 200;
 const BILLING_TABS = new Set(["overview", "usage", "credits", "invoices"]);
 
-export default async function ControlUsageBillingPage({ searchParams }: { searchParams?: Promise<{ billing?: string | string[]; credit_checkout?: string | string[]; tab?: string | string[]; spendMonth?: string | string[]; receiptMonth?: string | string[] }> }) {
+const OVERAGE_WORDS: Record<string, string> = {
+  hard_stop: "AI requests stop until you add credit. Nothing is charged beyond what you prepaid.",
+  soft_warn: "You get a warning, and AI requests keep running.",
+  metered_billing: "AI requests keep running and the extra is billed at the listed rate.",
+  custom_contract: "Requests follow the terms in your contract.",
+};
+
+export default async function ControlUsageBillingPage({ searchParams }: { searchParams?: Promise<{ billing?: string | string[]; credit_checkout?: string | string[]; tab?: string | string[]; spendMonth?: string | string[]; receiptMonth?: string | string[]; payments?: string | string[] }> }) {
   const params = await searchParams;
   // Billing emails link straight to a tab (?tab=invoices opens the billing portal section).
   const requestedTab = typeof params?.tab === "string" && BILLING_TABS.has(params.tab) ? params.tab : undefined;
@@ -120,6 +129,10 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
   let members = 0;
   let usage = { calls: 0, inputTokens: 0, outputTokens: 0, billedCents: 0, pendingCalls: 0 };
   let transactions: CreditTransaction[] = [];
+  // Credit transactions shows the newest 12; "Show all payments" lists up to 200.
+  const allPayments = params?.payments === "all";
+  const paymentsShown = allPayments ? ALL_PAYMENTS : NEWEST_PAYMENTS;
+  let morePayments = false;
   let monthPurchases: Array<{ id: string; sku: string; pricePaidCents: number; refundedAmountCents: number | null; status: string; appliedAt: Date | null; createdAt: Date }> = [];
   const isolated = isolatedRuntimeRequested();
   const showWorkspaceBudget = !isolated && workspaceAIUsageBudgetsEnabled() && isTenantAdmin(context.roles);
@@ -156,12 +169,14 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
       prisma.usageEvent.aggregate({ where: { organizationId, eventKind: "ai_invocation", createdAt: { gte: period.start } }, _count: { _all: true }, _sum: { inputTokens: true, outputTokens: true } }),
       prisma.usageEvent.aggregate({ where: { organizationId, eventKind: "ai_invocation", billingStatus: "settled", createdAt: { gte: period.start } }, _sum: { billedCents: true } }),
       prisma.usageEvent.count({ where: { organizationId, eventKind: "ai_invocation", billingStatus: "pending", createdAt: { gte: period.start } } }),
-      prisma.addOnPurchase.findMany({ where: { organizationId }, orderBy: { createdAt: "desc" }, take: 12, select: { id: true, sku: true, pricePaidCents: true, refundedAmountCents: true, deliveredAICreditsCents: true, reversedAICreditsCents: true, status: true, appliedAt: true, createdAt: true } }),
+      prisma.addOnPurchase.findMany({ where: { organizationId }, orderBy: { createdAt: "desc" }, take: paymentsShown + 1, select: { id: true, sku: true, pricePaidCents: true, refundedAmountCents: true, deliveredAICreditsCents: true, reversedAICreditsCents: true, status: true, appliedAt: true, createdAt: true } }),
       prisma.addOnPurchase.findMany({ where: { organizationId, createdAt: { gte: period.start } }, orderBy: { createdAt: "asc" }, take: 200, select: { id: true, sku: true, pricePaidCents: true, refundedAmountCents: true, status: true, appliedAt: true, createdAt: true } }),
     ]);
     members = memberCount;
     usage = { calls: usageAggregate._count._all, inputTokens: usageAggregate._sum.inputTokens ?? 0, outputTokens: usageAggregate._sum.outputTokens ?? 0, billedCents: settledAggregate._sum.billedCents ?? 0, pendingCalls };
-    transactions = recentTransactions;
+    // One more than shown is read only to learn whether older payments exist.
+    morePayments = recentTransactions.length > paymentsShown;
+    transactions = recentTransactions.slice(0, paymentsShown);
     monthPurchases = purchasesThisMonth;
   } catch {
     unavailable = true;
@@ -211,8 +226,8 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
     <div className="ub-hero">
       <BalanceCard label={billing.publicPlanId ? "AI allowance remaining" : "Included AI allowance remaining"} period={monthName} figures={figures} runway={runway}>
         {allowance.available && <>
-          <p className="ub-note">{money(allowance.poolCents)} current account allowance · {money(allowance.heldCents)} held for unresolved requests</p>
-          <details><summary>Allowance policy</summary><p className="mt-2">Current reservation policy: {allowance.overagePolicy.replaceAll("_", " ")}. This snapshot is not spend authorization; access, request limits and billing safeguards still apply. {isolated ? "This isolated account uses the versioned public TEST catalog; this is not a production entitlement." : billing.publicPlanId ? `Credits follow the verified ${billing.publicPlanId} contract${billing.creditPeriodStart && billing.creditPeriodEnd ? ` from ${billing.creditPeriodStart.slice(0,10)} to ${billing.creditPeriodEnd.slice(0,10)}` : ""}; purchased credits retain their original expiry.` : "Current account allowance is separate from new subscription catalog terms."}</p></details>
+          <p className="ub-note">{money(allowance.poolCents)} current account allowance · {money(allowance.heldCents)} held for requests still running</p>
+          <details><summary>What happens when it runs out</summary><p className="mt-2">{OVERAGE_WORDS[allowance.overagePolicy] ?? "Requests follow your account's agreed terms when the allowance runs out."} Request limits and spending safeguards still apply. {isolated ? "This is a test account on the public test catalog, not a real plan." : billing.publicPlanId ? `Your plan's credit${billing.creditPeriodStart && billing.creditPeriodEnd ? ` runs from ${billing.creditPeriodStart.slice(0,10)} to ${billing.creditPeriodEnd.slice(0,10)}` : " follows your plan"}; credit you bought keeps its own expiry date.` : "This allowance is separate from the plans on sale today."}</p></details>
         </>}
       </BalanceCard>
       <StatementCard statement={statement} range={`1–${now.getUTCDate()} ${monthShort} · UTC`} />
@@ -240,10 +255,10 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
     <dl className="ub-card ub-facts" aria-label="Activity this month">
       <div><dt>Members</dt><dd>{unavailable ? "Unavailable" : members}</dd><dd>No per-member charge</dd></div>
       <div><dt>Deployment records this month</dt><dd>{deploymentUnavailable ? "Unavailable" : deployment.used}</dd>{isolated && <p>Deployment activity is unavailable in this isolated test environment.</p>}</div>
-      <div><dt>Gateway calls</dt><dd>{unavailable ? "Unavailable" : usage.calls}</dd>{!unavailable && <dd>{usage.pendingCalls} awaiting cost settlement</dd>}</div>
+      <div><dt>AI requests</dt><dd>{unavailable ? "Unavailable" : usage.calls}</dd>{!unavailable && <dd>{usage.pendingCalls} still being priced</dd>}</div>
       <div><dt>Input tokens</dt><dd>{unavailable ? "Unavailable" : usage.inputTokens.toLocaleString()}</dd></div>
       <div><dt>Output tokens</dt><dd>{unavailable ? "Unavailable" : usage.outputTokens.toLocaleString()}</dd></div>
-      <div><dt>Applied paid top-ups</dt><dd>{allowance.available ? money(allowance.addOnCents) : "Unavailable"}</dd></div>
+      <div><dt>Credit bought and added</dt><dd>{allowance.available ? money(allowance.addOnCents) : "Unavailable"}</dd></div>
     </dl>
 
     <ReceiptCard receipt={receipt} month={isolated ? spendMonth(null, now)! : pickedReceiptMonth} choices={isolated ? [] : spendMonthChoices(now)} canDownload={!isolated && context.roles.some((role) => role === "owner" || role === "admin")} />
@@ -252,6 +267,9 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
       {unavailable ? <p className="ub-note">Credit transactions are unavailable.</p> : transactions.length === 0 ? <p className="cockpit-empty-line">No credit transactions recorded.</p> : transactions.map((transaction) => (
         <div key={transaction.id} id={`tx-${transaction.id}`} className="ub-ledger-row"><div><p>{findAddOn(transaction.sku)?.displayName ?? transaction.sku.replaceAll("_", " ")}</p><p><time dateTime={transaction.createdAt.toISOString()}>{ledgerWhen(transaction.createdAt, now)}</time> · <span className="ub-dot" data-tone={ledgerState(transaction.status, transaction.sku === CREDIT_INVOICE.sku).tone} aria-hidden="true" />{ledgerState(transaction.status, transaction.sku === CREDIT_INVOICE.sku).label}</p></div><p>{creditTransactionSummary(transaction)}</p></div>
       ))}
+      {!unavailable && (morePayments || allPayments) && <p className="ub-note ub-ledger-more">{allPayments
+        ? <>{morePayments ? `Showing the newest ${ALL_PAYMENTS} payments. ` : `All ${transactions.length} ${transactions.length === 1 ? "payment" : "payments"}. `}<Link href="/control/usage-billing#transactions-heading" className="ub-link">Show only the newest {NEWEST_PAYMENTS}</Link></>
+        : <>Showing the newest {NEWEST_PAYMENTS}. <Link href="/control/usage-billing?payments=all#transactions-heading" className="ub-link">Show all payments</Link></>}</p>}
     </section>
   </div>);
 

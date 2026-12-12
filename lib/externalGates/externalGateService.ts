@@ -186,8 +186,14 @@ export async function settleGate(gate: GateRow, now = new Date(), fetchImpl: typ
     if (guardHeld && gate.lastError !== "production_guard_holds") {
       await audit(gate.organizationId, "guard.external_held", gate.id, `production guard holds the ${PROVIDER_LABEL[gate.provider] ?? gate.provider} deployment (${gate.label}): ${"guard" in view && view.guard ? view.guard.message : "production isn't healthy"}`);
     }
+    // Held by the deploy calendar's slot rule: the same, once per hold.
+    const slotHeld = view?.reason === "deploy_slot_holds";
+    if (slotHeld && gate.lastError !== "deploy_slot_holds") {
+      await audit(gate.organizationId, "deploy_calendar.external_held", gate.id, `the ${PROVIDER_LABEL[gate.provider] ?? gate.provider} deployment (${gate.label}) waits for a booked slot: ${"slot" in view && view.slot ? view.slot.message : "the environment takes deploys only in a booked slot"}`);
+    }
+    const held = guardHeld ? "production_guard_holds" : slotHeld ? "deploy_slot_holds" : null;
     // Touch it so the sweeper rotates through every waiting gate.
-    await prisma.externalDeployGate.updateMany({ where: { id: gate.id, state: "waiting" }, data: { updatedAt: now, lastError: guardHeld ? "production_guard_holds" : gate.lastError === "production_guard_holds" ? null : gate.lastError } }).catch(() => null);
+    await prisma.externalDeployGate.updateMany({ where: { id: gate.id, state: "waiting" }, data: { updatedAt: now, lastError: held ?? (gate.lastError === "production_guard_holds" || gate.lastError === "deploy_slot_holds" ? null : gate.lastError) } }).catch(() => null);
     return "waiting";
   }
 

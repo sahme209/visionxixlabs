@@ -137,6 +137,8 @@ export interface PullReviewData {
    * `required` when a V19 rule requires it up to date before merging.
    */
   freshness: { evidence: FreshnessEvidence; required: boolean; updateStyle: "merge" | "rebase" | "none" } | null;
+  /** People who can be asked for a review (the repository's assignees), for an open pull request; empty when unreadable. */
+  assignees: string[];
 }
 
 /** Everything the pull request page shows. Never throws for server errors: returns the error code. */
@@ -243,6 +245,7 @@ export async function loadPullReview(
         secrets,
         dependencies,
         freshness,
+        assignees: pull.state === "open" ? await client.listAssignees().catch(() => []) : [],
       },
     };
   } catch (error) {
@@ -738,6 +741,22 @@ export async function createPullFromV19(input: {
       actorUserId: input.userId,
       detailJson: { number: created.number, base: input.base, head: input.head, commits: compare.totalCommits },
     }).catch(() => undefined);
+    // Ask the code owners for a review straight away, like GitHub (best-effort; the merge check run tries again).
+    await (async () => {
+      const { autoRequestCodeOwners } = await import("./reviewRequestServer");
+      const checkClient = createForgejoMergeCheckClient(opened.credential, { owner: registered.owner, name: registered.name }, input.fetchImpl ? { fetchImpl: input.fetchImpl } : {});
+      const botLogin = await client.tokenLogin();
+      await autoRequestCodeOwners({
+        organizationId: input.organizationId,
+        registered,
+        codeClient: client,
+        checkClient,
+        // Opened through V19's own account, so V19 is the server-side author.
+        pull: { number: created.number, baseRef: input.base, authorLogin: botLogin ?? "", requestedReviewers: [] },
+        botLogin,
+        userId: input.userId,
+      });
+    })().catch(() => undefined);
     return { ok: true, number: created.number };
   } catch (error) {
     return { ok: false, error: forgejoErrorCode(error) };

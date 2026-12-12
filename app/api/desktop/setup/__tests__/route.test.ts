@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-const mocks = vi.hoisted(() => ({ resolve: vi.fn(), facts: vi.fn(), details: vi.fn() }));
+const mocks = vi.hoisted(() => ({ resolve: vi.fn(), facts: vi.fn(), details: vi.fn(), approvers: vi.fn() }));
 vi.mock("@/lib/desktop/resolveRequestDesktopSession", () => ({ resolveRequestDesktopSession: mocks.resolve }));
 vi.mock("@/lib/onboarding/firstDeployFacts.server", () => ({ readFirstDeployFacts: mocks.facts, readSetupDetails: mocks.details }));
+
+vi.mock("@/lib/onboarding/productionApprovers.server", () => ({ readProductionApprovers: mocks.approvers }));
+vi.mock("server-only", () => ({}));
 
 const req = () => new NextRequest("https://app.test/api/desktop/setup");
 
@@ -53,5 +56,42 @@ describe("GET /api/desktop/setup", () => {
     const res = await GET(req());
     expect(res.status).toBe(503);
     expect((await res.json()).error).toBe("setup_unavailable");
+  });
+});
+
+describe("GET /api/desktop/setup for an invited member", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.facts.mockResolvedValue({ sourceConnections: 1, environments: 2, deployments: 0, approvers: 1 });
+    mocks.details.mockResolvedValue({ source: null, environments: [], lastDeploy: null, members: 2, approvers: 1, candidates: [] });
+  });
+
+  it("gives an approver their own first screen, with where they stand on Production", async () => {
+    mocks.resolve.mockResolvedValue({ id: "s1", organizationId: "org-1", userId: "u-3", role: "security_reviewer", credentialKind: "desktop_session" });
+    mocks.approvers.mockResolvedValue({ pool: ["u-1"], groupName: null, candidates: [], members: [{ userId: "u-1", role: "owner", name: "Dana Reyes" }, { userId: "u-3", role: "security_reviewer", name: "Morgan Lee" }] });
+    const { GET } = await import("../route");
+    const body = await (await GET(req())).json();
+    expect(mocks.approvers).toHaveBeenCalledWith("org-1");
+    expect(body.data.member).toMatchObject({ template: "approver", title: "You joined as an Approver" });
+    expect(body.data.member.production).toMatch(/^You cannot approve Production yet\. Dana Reyes adds you/);
+    expect(body.data.member.waiting).toMatch(/2 of 4 steps done/);
+  });
+
+  it("says nothing about Production when the approvers cannot be read, and still answers", async () => {
+    mocks.resolve.mockResolvedValue({ id: "s1", organizationId: "org-1", userId: "u-3", role: "operator", credentialKind: "desktop_session" });
+    mocks.approvers.mockRejectedValue(new Error("down"));
+    const { GET } = await import("../route");
+    const res = await GET(req());
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data.member).toMatchObject({ template: "operator", production: null });
+  });
+
+  it("gives owners no member screen and never reads the approvers for it", async () => {
+    mocks.resolve.mockResolvedValue({ id: "s1", organizationId: "org-1", userId: "u-1", role: "owner", credentialKind: "desktop_session" });
+    const { GET } = await import("../route");
+    const body = await (await GET(req())).json();
+    expect(body.data.member).toBeNull();
+    expect(mocks.approvers).not.toHaveBeenCalled();
   });
 });

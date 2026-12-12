@@ -169,6 +169,8 @@ const MESSAGES: Record<string, string> = {
   invalid_payload: "Some deploy details are missing. Choose a repository, an environment and a branch or tag.",
   invalid_repository_full_name: "Enter the repository as owner/name, for example acme/web.",
   production_bypass_forbidden: "Only workspace owners and admins can use the emergency production bypass.",
+  environment_outside_role: "Your role doesn't cover this environment. Ask an owner or admin to add it to your role, or to do this for you.",
+  role_scope_unavailable: "V19 couldn't read which environments your role covers, so it didn't go ahead. Try again in a minute.",
   production_bypass_only: "The emergency bypass applies only to production environments.",
   production_bypass_reason_required: "Explain the emergency (at least 20 characters) to use the production bypass.",
   // Deciding deploy approvals
