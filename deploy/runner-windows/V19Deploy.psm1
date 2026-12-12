@@ -13,8 +13,8 @@
 Set-StrictMode -Version 3
 $ErrorActionPreference = 'Stop'
 
-function Write-V19 { param([string]$Text) Write-Output "##v19 $Text" }
-function Set-V19Output { param([string]$Name, [string]$Value) Write-Output "##v19[set-output name=$Name]$Value" }
+function Write-V19 { param([string]$Text) [Console]::Out.WriteLine("##v19 $Text") }
+function Set-V19Output { param([string]$Name, [string]$Value) [Console]::Out.WriteLine("##v19[set-output name=$Name]$Value") }
 
 function ConvertFrom-V19Spec {
   param([Parameter(Mandatory)][string]$Spec)

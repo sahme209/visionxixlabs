@@ -160,6 +160,7 @@ function Invoke-Deploy($Job, [string]$Credential) {
   }
 
   $work = Join-Path $DataDir "work\$($id -replace '[^A-Za-z0-9_]', '')"
+  $envSet = $null
   try {
     if ($id -notmatch $JOB_RE) { return & $finish 'failed' $null 'windows_runner_takes_deploys_only' }
     if (-not ($pipeline.PSObject.Properties['os'] -and $pipeline.os -eq 'windows') -or $steps.Count -eq 0) { return & $finish 'failed' $null 'pipeline_refused_by_runner' }
@@ -195,7 +196,7 @@ function Invoke-Deploy($Job, [string]$Credential) {
       $step = $steps[$i]
       $stepIndex = $i
       $reports[$i] = @{ status = 'running'; durationMs = $null }
-      & $say "##v19 ▶ $($step.name)"
+      & $say "##v19 $([char]0x25B6) $($step.name)"
       $file = Join-Path $work "step-$i.ps1"
       $wrapper = @"
 `$ErrorActionPreference = 'Stop'
@@ -222,7 +223,7 @@ exit 0
         if ($exited) { $carry = '' } else { $carry = $lines[-1]; $lines = @($lines | Select-Object -First ($lines.Count - 1)) }
         foreach ($line in $lines) {
           if ($line -eq '') { continue }
-          if ($line.Length -gt 4000) { $line = $line.Substring(0, 4000) + '…' }
+          if ($line.Length -gt 4000) { $line = $line.Substring(0, 4000) + '...' }
           & $say $line
         }
         if ($exited) { break }
@@ -237,7 +238,7 @@ exit 0
       $rc = if ($stepTimedOut) { 124 } elseif ($cancelled) { 130 } else { [int]$proc.ExitCode }
       $ms = [int]((Get-Date) - $stepStarted).TotalMilliseconds
       $reports[$i] = @{ status = $(if ($rc -eq 0) { 'succeeded' } elseif ($rc -eq 124) { 'timed_out' } else { 'failed' }); durationMs = $ms }
-      & $say "##v19 $(if ($rc -eq 0) { '✓' } else { '✗' }) $($step.name) ($([int]($ms / 1000))s$(if ($rc) { ", exit $rc" }))"
+      & $say "##v19 $(if ($rc -eq 0) { [char]0x2713 } else { [char]0x2717 }) $($step.name) ($([int]($ms / 1000))s$(if ($rc) { ", exit $rc" }))"
       if ($rc -ne 0) {
         $status = if ($cancelled) { 'cancelled' } elseif ($rc -eq 124) { 'timed_out' } else { 'failed' }
         return & $finish $status $rc $null
