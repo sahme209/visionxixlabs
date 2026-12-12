@@ -13,11 +13,13 @@ import { decryptScopedCredential } from "@/lib/security/credentialVault";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { parseRepositoryFullName, resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
 import { readManifestsAt } from "@/lib/kubeReview/kubeReviewRead";
+import { readRenders } from "@/lib/kubeReview/kubeRenderStore";
 import { gateVaultContext } from "@/lib/externalGates/externalGateService";
 import {
   KUBE_AGENT_INTERVAL_SECONDS, approvedShape, clusterSentence, freshness, matchApproved, missingObjects, objectDrift, objectHealth, objectKey, revisionState,
   type ApprovedObject, type ApprovedRead, type KubeAgentReport, type KubeDrift, type KubeHealth, type KubeLiveObject, type KubeWarning, type RevisionState,
 } from "./kubeLiveKernel";
+import { admissionSentence, buildAdmissionPolicy, type AdmissionPolicy } from "./admissionPolicy";
 
 type Caller = { organizationId: string; apiKeyId: string };
 
@@ -47,6 +49,7 @@ export async function saveAgentReport(caller: Caller, report: KubeAgentReport, n
     // JSON columns: labels, spec, status and warnings are plain JSON the kernel already bounded.
     prisma.kubeLiveObject.createMany({ data: rows as never }),
   ]);
+  for (const r of report.admissions) await audit(caller.organizationId, `kubernetes_admission.${r.decision}`, cluster.id, admissionSentence(report.cluster, r));
   if (!existing) await audit(caller.organizationId, "kubernetes_agent.connected", cluster.id, `The V19 Kubernetes agent in ${report.cluster} reported for the first time (${rows.length} objects, version ${report.agentVersion}).`);
   return { clusterId: cluster.id, objects: rows.length, intervalSeconds: KUBE_AGENT_INTERVAL_SECONDS };
 }
@@ -108,7 +111,7 @@ async function manifestsAt(organizationId: string, s: Source, nowMs: number): Pr
     const ref = parseRepositoryFullName(s.repository);
     const token = ref ? await resolveTenantScopedToken(organizationId, ref).catch(() => ({ ok: false as const })) : { ok: false as const };
     if (ref && token.ok) {
-      const read = await readManifestsAt({ token: token.token, owner: ref.owner, repo: ref.repo, commit: s.commit });
+      const read = await readManifestsAt({ token: token.token, owner: ref.owner, repo: ref.repo, commit: s.commit, renders: await readRenders(organizationId, s.repository, s.commit) });
       if ("objects" in read) value = { complete: read.complete, objects: read.objects.map((o) => ({ kind: o.kind, namespace: o.namespace, name: o.name, ...approvedShape(o.kind, o.body), repository: s.repository, commit: s.commit, file: o.file })) };
     }
   } catch { value = null; }
@@ -188,4 +191,18 @@ export async function forgetCluster(organizationId: string, clusterId: string, u
   await prisma.$transaction([prisma.kubeLiveObject.deleteMany({ where: { clusterId: c.id } }), prisma.kubeCluster.delete({ where: { id: c.id } })]);
   try { await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "kubernetes_agent.cluster_forgotten", subjectKind: "kube_cluster", subjectId: c.id, summary: `Removed cluster ${c.name} from Kubernetes live status.`, actorUserId: userId }); } catch { /* best-effort */ }
   return true;
+}
+
+/* ---------- Admission guard policy (gap 2) ---------- */
+
+/**
+ * What the cluster's admission guard may let in: images in manifests V19 approved for the cluster (same sources as
+ * live status) plus what already runs. Anything V19 could not read fully makes the policy "not known".
+ */
+export async function admissionPolicyFor(organizationId: string, report: Pick<KubeAgentReport, "cluster" | "environment" | "objects">, now = new Date()): Promise<AdmissionPolicy> {
+  const gates = await gateApprovals(organizationId, report.cluster).catch(() => null);
+  const sources = gates?.sources.length ? gates.sources : await deploySources(organizationId, report.environment).catch(() => []);
+  const reads = await Promise.all(sources.map((s) => manifestsAt(organizationId, s, now.getTime())));
+  const read: ApprovedRead = gates === null ? "unreadable" : !sources.length ? "none" : reads.every((r) => r === null) ? "unreadable" : reads.every((r) => r?.complete) ? "complete" : "partial";
+  return buildAdmissionPolicy(reads.flatMap((r) => r?.objects ?? []), report.objects, read, now);
 }

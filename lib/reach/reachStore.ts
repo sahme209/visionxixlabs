@@ -23,7 +23,7 @@ export async function recordReachDecision(input: { organizationId: string; userI
     if (!data) return null;
     const seenDigest = typeof input.seenDigest === "string" && DIGEST.test(input.seenDigest) ? input.seenDigest : null;
     const seen = seenDigest === null ? "not_opened" : seenDigest === data.digest ? "same" : "changed";
-    const subjectKind = input.subject.kind === "approval" ? "deploy_approval" : "gateway_request";
+    const subjectKind = input.subject.kind === "approval" ? "deploy_approval" : input.subject.kind === "release_run" ? "release_pause" : "gateway_request";
     const row = await prisma.approvalReach.create({ data: { organizationId: input.organizationId, subjectKind, subjectId: input.subject.id, userId: input.userId, decision: input.decision, digest: data.digest, seenDigest, seen, snapshot: data as unknown as object } });
     const counts = `${data.apps.length} apps, ${data.customers.length} customer labels, ${data.secrets.length} secrets, ${data.flags.length} live flags, ${data.history.filter((h) => ["incident", "rolled_back", "failed", "health_failed"].includes(h.outcome)).length} of the last ${data.history.length} releases went wrong`;
     await appendAuditEvent(prisma as unknown as AuditEventRepo, {
@@ -91,6 +91,7 @@ export async function listReachForEvidence(organizationId: string, approvalIds: 
       workflows: workflowsLine(data),
       dockerfiles: dockerfilesLine(data),
       terraform: terraformLine(data),
+      commits: commitsLine(data),
     };
   });
 }
@@ -135,6 +136,14 @@ function terraformLine(data: Partial<ReachData> | null): string | null {
   if (!tf || typeof tf.verdict !== "string") return null;
   const rules = [...new Set((Array.isArray(tf.findings) ? tf.findings : []).map((f) => f.rule))];
   return `${tf.verdict}${rules.length ? `: ${rules.join(", ")}` : ""}`;
+}
+
+/** "4 commits; tickets PAY-12, #88" from a recorded snapshot's commit list, or null when none was listed. */
+function commitsLine(data: Partial<ReachData> | null): string | null {
+  const c = data?.code?.state === "read" ? data.code.commits : undefined;
+  if (!c || typeof c.total !== "number") return null;
+  const tickets = Array.isArray(c.tickets) ? c.tickets : [];
+  return `${c.total} ${c.total === 1 ? "commit" : "commits"}${tickets.length ? `; tickets ${tickets.join(", ")}` : ""}`;
 }
 
 /** Records the reach once the decision's response has been sent, so the decision never waits on GitHub. */

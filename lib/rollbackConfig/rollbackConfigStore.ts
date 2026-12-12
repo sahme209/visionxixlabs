@@ -8,7 +8,8 @@ import { requestSecretChange } from "@/lib/secrets/secretsStore";
 import { requestFlip } from "@/lib/flags/v19/flagStore";
 import { servedStateOf, type ServedState } from "@/lib/flags/v19/flagKernel";
 import { compareCommits } from "@/lib/promotionDiff/promotionDiffRead";
-import { pickRestorable, restoreReason, rollbackConfig, rollbackMigrations, type FlagNow, type MigrationCompare, type RollbackConfigReport, type RollbackMigrations } from "./rollbackConfigKernel";
+import { servingNow } from "@/lib/watch/liveTruthStore";
+import { pickRestorable, restoreReason, rollbackConfig, rollbackLeavesLine, rollbackMigrations, servingNoteFor, type FlagNow, type MigrationCompare, type RollbackConfigReport, type RollbackMigrations } from "./rollbackConfigKernel";
 
 /**
  * What a rollback won't undo (IO boundary). Reads the rollback target, the V19 secret versions it received and
@@ -86,7 +87,13 @@ export async function readRollbackConfig(organizationId: string, executionId: st
     secretsKept: kept.map((k) => ({ name: k.name, environmentId: k.environmentId, version: k.version, restorable: k.ciphertext !== null })),
     flags: flagInputs,
   });
-  if (opts.migrations) report.migrations = await readMigrations(organizationId, environment.id, execution.repositoryFullName, execution.sourceCommitSha);
+  if (opts.migrations) {
+    report.migrations = await readMigrations(organizationId, environment.id, execution.repositoryFullName, execution.sourceCommitSha);
+    // Live truth, best-effort: said only when the service answers another commit than V19 deployed.
+    const serving = execution.repositoryFullName ? await servingNow(organizationId, environment.id, execution.repositoryFullName).catch(() => null) : null;
+    const note = servingNoteFor(serving ? { service: serving.service, verdict: serving.truth.verdict, sentence: serving.truth.sentence } : null);
+    if (note) report.servingNote = note;
+  }
   return { ok: true, report, environmentId: environment.id, environmentSlug: environment.slug, commitSha: execution.sourceCommitSha };
 }
 
@@ -120,4 +127,31 @@ export async function requestRestores(ctx: RollbackConfigCaller, executionId: st
     });
   } catch { /* best-effort */ }
   return { ok: true, outcomes };
+}
+
+/**
+ * For a rollback nobody confirmed on the rollback screen (V19 Watch): read what it leaves unchanged and write it
+ * into the audit log, so the record says what a person would have been shown. Best-effort and read-only: it never
+ * holds or changes the rollback, and an unreadable picture returns null (nothing is recorded as "nothing changed").
+ */
+export async function noteUnattendedRollback(input: { organizationId: string; targetExecutionId: string; rollbackExecutionId: string | null; by: string; actorUserId?: string | null }): Promise<string | null> {
+  try {
+    const read = await readRollbackConfig(input.organizationId, input.targetExecutionId, { migrations: true });
+    if (!read.ok) return null;
+    const line = rollbackLeavesLine(read.report);
+    if (!line) return null;
+    try {
+      await appendAuditEvent(prisma as unknown as AuditEventRepo, {
+        organizationId: input.organizationId, kind: "rollback_config.noted", subjectKind: "deployment", subjectId: input.rollbackExecutionId ?? input.targetExecutionId, actorUserId: input.actorUserId ?? null,
+        summary: line,
+        detailJson: {
+          by: input.by, targetExecutionId: input.targetExecutionId, rollbackExecutionId: input.rollbackExecutionId,
+          secrets: read.report.items.filter((i) => i.kind === "secret").map((i) => ({ name: i.name, state: i.state })),
+          flags: read.report.items.filter((i) => i.kind === "flag").map((i) => ({ key: i.kind === "flag" ? i.key : "", state: i.state })),
+          migrations: read.report.migrations ? { state: read.report.migrations.state, verdict: read.report.migrations.state === "read" ? read.report.migrations.undo?.verdict ?? "none" : null } : null,
+        },
+      });
+    } catch { /* best-effort */ }
+    return line;
+  } catch { return null; }
 }

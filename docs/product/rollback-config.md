@@ -61,8 +61,14 @@ A rollback redeploys the older code against today's database. Every migration th
 - Not known when the target has no commit, V19 has no record of what runs there now, the repository isn't on GitHub, or GitHub doesn't answer. A partial compare or a live commit that isn't built on the target adds "this may miss migrations".
 - Rules: `rollbackMigrations`, `migrationLines`, `migrationsNeedAttention` in the kernel; the GitHub read reuses `compareCommits` from `lib/promotionDiff/promotionDiffRead.ts`. Only the two GET routes read it (`readRollbackConfig(…, { migrations: true })`); restoring doesn't call GitHub.
 
-## Not built yet
+## Rollbacks nobody confirms on a screen, and what is really serving (round 4, December 12, 2026)
 
-- Restoring a partial flag rollout in one request.
-- Migrations applied outside V19 deploys, or on a database shared by other services: V19 reads the repository's migration files only.
-- Secrets kept outside V19 (Vault, cloud managers): V19 can't see their versions, so they are not listed.
+- **V19 Watch rollbacks.** When Watch rolls a failing release back by itself, or someone rolls back from the Watch page, no person sees the rollback confirm. Once that rollback has started, V19 reads the same picture (`noteUnattendedRollback` in the store, migrations included) and writes one line into the audit log as `rollback_config.noted`: "The rollback redeploys the code only; it leaves secret db_password and flag new-checkout as they are now." plus the database sentence when a migration needs attention or could not be read (`rollbackLeavesLine` in the kernel). Names only. The same line is added to the `watch.release_failing` / `watch.rollback_by_hand` audit entry, sent as `rollbackLeaves` on the `deployment.watch_failing` webhook, and shown under the entry in cockpit Watch → What Watch did. Nothing is restored for you: restoring stays a person's choice on the rollback screens. Best-effort: when the picture can't be read nothing is recorded, never "nothing changed".
+- **Live truth.** Everything in the note starts from what V19 deployed. When the environment's Watch service has a version address and it answers a commit other than the one V19 deployed last, the note says so in one line ("api: V19 deployed 3f2a91c, but the service answers 9b1c2d3 … This note starts from what V19 deployed, so it may not match what is really running."). A match, no version address or an unreadable reading adds nothing (`servingNoteFor`, `servingNow` in `lib/watch/liveTruthStore.ts`).
+- **Migrations written as code** are now read too (Rails, Django, Alembic, Knex, Sequelize, TypeORM, Laravel, EF Core, Ecto, Go, Liquibase): see [the Undo check](reach.md#migrations-written-as-code-december-12-2026).
+
+## What it can't do, and why
+
+- **Put a partial flag rollout back in one request.** A V19 Flags change always ends at everyone or off; holding at 25% again is a new staged rollout a person starts on the Flags page, which the note links to in words. It is listed with what it was, never hidden.
+- **Migrations applied outside V19 deploys, or on a database shared by other services.** V19 reads the repository's migration files; it does not connect to your database.
+- **Secrets kept outside V19 (Vault, cloud secret managers).** V19 can't see their versions, so they are not listed and the note does not say they are unchanged.

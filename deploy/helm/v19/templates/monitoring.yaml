@@ -1,0 +1,76 @@
+{{- if and .Values.metrics.enabled .Values.metrics.serviceMonitor.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "v19.fullname" . }}
+  labels:
+    {{- include "v19.labels" . | nindent 4 }}
+    {{- with .Values.metrics.serviceMonitor.labels }}{{ toYaml . | nindent 4 }}{{ end }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "v19.selector" . | nindent 6 }}
+      app.kubernetes.io/component: app
+  endpoints:
+    - port: http
+      path: /api/self-hosted/metrics
+      interval: {{ .Values.metrics.serviceMonitor.interval }}
+      authorization:
+        type: Bearer
+        credentials:
+          name: {{ include "v19.secretName" . }}
+          key: CRON_SECRET
+{{- end }}
+{{- if and .Values.metrics.enabled .Values.metrics.rules.enabled }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "v19.fullname" . }}
+  labels: {{- include "v19.labels" . | nindent 4 }}
+spec:
+  groups:
+    - name: v19
+      rules:
+        - alert: V19NotReady
+          expr: v19_ready == 0
+          for: 5m
+          labels: { severity: critical }
+          annotations: { summary: "V19 is up but not ready (database unreachable or migrations missing)." }
+        - alert: V19DatabaseDown
+          expr: v19_database_up == 0
+          for: 2m
+          labels: { severity: critical }
+          annotations: { summary: "V19 cannot reach its database." }
+        - alert: V19MigrationsPending
+          expr: v19_migrations_pending > 0
+          for: 30m
+          labels: { severity: warning }
+          annotations: { summary: "The database is missing migrations this V19 version expects." }
+        - alert: V19BackupStale
+          expr: time() - v19_backup_last_success_timestamp_seconds > {{ mul .Values.metrics.rules.backupMaxAgeHours 3600 }}
+          for: 10m
+          labels: { severity: warning }
+          annotations: { summary: "No V19 backup in the last {{ .Values.metrics.rules.backupMaxAgeHours }} hours." }
+        - alert: V19EgressRefused
+          expr: increase(v19_egress_refused_total[1h]) > 0
+          labels: { severity: info }
+          annotations: { summary: "V19 refused outbound connections under the egress lock." }
+{{- end }}
+{{- if and .Values.openshift.enabled .Values.openshift.route.enabled }}
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: {{ include "v19.fullname" . }}
+  labels: {{- include "v19.labels" . | nindent 4 }}
+spec:
+  {{- with .Values.openshift.route.host }}
+  host: {{ . }}
+  {{- end }}
+  to: { kind: Service, name: {{ include "v19.fullname" . }} }
+  port: { targetPort: http }
+  tls:
+    termination: {{ .Values.openshift.route.tls }}
+    insecureEdgeTerminationPolicy: Redirect
+{{- end }}

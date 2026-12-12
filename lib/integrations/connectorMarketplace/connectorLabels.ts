@@ -25,6 +25,19 @@ export const CONNECTOR_MODE_OPTIONS: ReadonlyArray<{ id: ConnectorModeId; label:
   { id: "allowed", label: "Allowed", help: "Approved tools run when the Agent calls them." },
   { id: "blocked", label: "Blocked", help: "Nobody can connect it and the Agent can't use it." },
 ];
+export type ToolRuleId = "on" | "ask" | "off";
+export interface ToolView { name: string; readOnly: boolean; rule: ToolRuleId }
+/** Per-tool rules on top of the connector's rule, in the order they show as a three-way switch. */
+export const TOOL_RULE_OPTIONS: ReadonlyArray<{ id: ToolRuleId; label: string; help: string }> = [
+  { id: "on", label: "On", help: "Follows the connector's rule." },
+  { id: "ask", label: "Ask", help: "Every call to this tool waits for a person." },
+  { id: "off", label: "Off", help: "The Agent can't call this tool." },
+];
+/** "12 tools · 3 ask · 1 off", or just the count when every tool follows the connector's rule. */
+export function toolRuleSummary(tools: readonly ToolView[]): string {
+  const ask = tools.filter((t) => t.rule === "ask").length, off = tools.filter((t) => t.rule === "off").length;
+  return [`${tools.length} tool${tools.length === 1 ? "" : "s"}`, ...(ask ? [`${ask} ask`] : []), ...(off ? [`${off} off`] : [])].join(" · ");
+}
 export const CONNECTOR_STATE_LABEL: Record<ConnectorStateId, string> = {
   connected: "Connected", not_connected: "Not connected", needs_reconnect: "Needs reconnecting", pending_sign_in: "Waiting for sign-in", blocked: "Blocked by admin",
 };
@@ -37,6 +50,8 @@ const ERRORS: Record<string, string> = {
   connectors_rate_limited: "Too many changes in a short time. Wait a minute and try again.",
   desktop_session_required: "Sign in to V19 again to manage connectors.",
   workspace_membership_required: "Sign in to this workspace again to manage connectors.",
+  tool_unknown: "That tool isn't on this server any more. Check the connection again.",
+  rule_invalid: "Choose On, Ask or Off.",
 };
 /** Plain words for a connector error code; never shows a raw code. */
 export function connectorErrorText(error: string): string {

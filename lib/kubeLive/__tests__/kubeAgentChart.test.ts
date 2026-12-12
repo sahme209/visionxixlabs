@@ -31,4 +31,12 @@ describe("V19 Kubernetes agent Helm chart", () => {
     expect(agent).toContain("sha256:");
     expect(agent).toContain("/api/v1/kubernetes/agent/report");
   });
+  it("ships the admission guard off by default, fail-open at the API server, with its rules in the ConfigMap", () => {
+    execFileSync(process.execPath, ["--check", join(dir, "files/admission.mjs")]);
+    expect(parse(read("values.yaml")).admission).toMatchObject({ enabled: false, mode: "warn", whenUnknown: "allow" });
+    const t = read("templates/admission.yaml");
+    for (const s of ["failurePolicy: Ignore", "sideEffects: None", "kubernetes.io/metadata.name", "genSignedCert", "{{- if .Values.admission.enabled }}"]) expect(t).toContain(s);
+    expect(read("templates/configmap.yaml")).toContain("files/admission.mjs");
+    expect(read("files/agent.mjs")).toContain('from "./admission.mjs"');
+  });
 });

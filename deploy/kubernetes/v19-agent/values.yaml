@@ -23,3 +23,15 @@ image:
 resources:
   requests: { cpu: 20m, memory: 64Mi }
   limits: { cpu: 200m, memory: 256Mi }
+# Admission guard (gap 2): the API server asks the agent before a workload in a guarded namespace starts a container
+# image. Allowed: images in a manifest V19 approved for that namespace, and images already running there.
+admission:
+  enabled: false
+  # warn: let it in with a warning kubectl shows. enforce: refuse it, with the reason.
+  mode: warn
+  # Namespaces the guard protects (required when enabled). Never guard the agent's own namespace or kube-system.
+  namespaces: []
+  # When V19's answer is missing, older than 15 minutes or incomplete: allow (with a warning) or deny.
+  whenUnknown: allow
+  # Users never checked, e.g. "system:serviceaccount:kube-system:*" (a trailing * matches the rest).
+  exemptUsers: []

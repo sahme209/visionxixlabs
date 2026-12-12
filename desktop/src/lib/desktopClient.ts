@@ -1,4 +1,5 @@
 import type { SlotData, TicketList, TicketPreview } from "../../../lib/changeTickets/v19/ticketPresentation";
+import type { MemberStart } from "../../../lib/onboarding/memberStart";
 import type { SecretsOverview } from "../../../lib/secrets/secretsViews";
 import type { CiAttempt } from "../../../lib/ci/ciKernel";
 import type { DecisionItem } from "../../../lib/needsYou/otherDecisions";
@@ -127,15 +128,18 @@ export interface ConnectorLastCheck { at: string | null; outcome: string | null;
 export interface MarketplaceConnector {
   id: string; name: string; publisher: string; category: string; status: "tested" | "official" | "community"; auth: "oauth" | "token" | "none"; summary: string;
   connection: ConnectorConnection; state: ConnectorState; mode: ConnectorMode; serverId: string | null; toolCount: number; readOnlyToolCount: number;
-  lastCheck: ConnectorLastCheck | null; request: { at: string; note: string | null; byYou: boolean } | null;
+  lastCheck: ConnectorLastCheck | null; tools?: ConnectorToolView[]; request: { at: string; note: string | null; byYou: boolean } | null;
 }
-export interface MarketplaceCustomServer { id: string; key: string; title: string; host: string; state: ConnectorState; mode: ConnectorMode; toolCount: number; readOnlyToolCount: number; authKind: string; lastCheck: ConnectorLastCheck | null }
+/** One tool on a connected server: On follows the connector's rule, Ask waits for a person, Off can't be called. */
+export interface ConnectorToolView { name: string; readOnly: boolean; rule: "on" | "ask" | "off" }
+export interface MarketplaceCustomServer { id: string; key: string; title: string; host: string; state: ConnectorState; mode: ConnectorMode; toolCount: number; readOnlyToolCount: number; authKind: string; lastCheck: ConnectorLastCheck | null; tools?: ConnectorToolView[] }
 export interface ConnectorMarketplaceData { connectors: MarketplaceConnector[]; custom: MarketplaceCustomServer[]; canManage: boolean }
 export type ConnectorActionInput =
   | { action: "connect"; connectorId: string; token?: string }
   | { action: "connect_custom"; url: string; title?: string; token?: string }
   | { action: "disconnect"; serverId: string }
   | { action: "set_mode"; key: string; mode: ConnectorMode }
+  | { action: "tool_rule"; serverId: string; tool: string; rule: "on" | "ask" | "off" }
   | { action: "request"; connectorId: string; note?: string };
 export type ConnectorActionResult =
   | { status: "connected"; serverId: string; tools: number; readOnlyTools: number }
@@ -2435,9 +2439,14 @@ export class DesktopClient {
     return this.get("/api/desktop/watch");
   }
 
-  /** Decisions other V19 services wait on for you (access, change tickets, batch flow changes). A list is null when unreadable. */
-  getOtherDecisions(): Promise<ApiResult<{ access: DecisionItem[] | null; changeTickets: DecisionItem[] | null; batch: DecisionItem[] | null }>> {
+  /** Decisions other V19 services wait on for you (access, change tickets, batch flow changes, paused releases). A list is null when unreadable; older servers omit `releasePauses`. */
+  getOtherDecisions(): Promise<ApiResult<{ access: DecisionItem[] | null; changeTickets: DecisionItem[] | null; batch: DecisionItem[] | null; releasePauses?: DecisionItem[] | null }>> {
     return this.get("/api/desktop/decisions");
+  }
+
+  /** Answers the manual step a deploy release is paused at. Continue starts the next part (every gate runs again); Stop cancels the run. */
+  answerReleasePause(runId: string, decision: "continue" | "abort", note: string, idempotencyKey: string): Promise<ApiResult<{ runId: string; outcome: "stopped" | "finished" | "next_part_started" }>> {
+    return this.post("/api/desktop/release-pauses", { runId, decision, note }, { "Idempotency-Key": idempotencyKey });
   }
 
   /** Which V19 services one repository uses, with the free first step for each it doesn't (read-only). */
@@ -3461,7 +3470,7 @@ export class DesktopClient {
   }
 
   /** The setup guide's four steps for this workspace, with the same done states and summaries as the cockpit's /control/setup. */
-  setupProgress(): Promise<ApiResult<{ steps: Array<{ id: "connect" | "environments" | "deploy" | "team"; title?: string; done: boolean; summary: string | null }>; done: number; total: number; approverCandidates?: Array<{ userId: string; name: string }>; canLetApprove?: boolean }>> {
+  setupProgress(): Promise<ApiResult<{ steps: Array<{ id: "connect" | "environments" | "deploy" | "team"; title?: string; done: boolean; summary: string | null }>; done: number; total: number; approverCandidates?: Array<{ userId: string; name: string }>; canLetApprove?: boolean; member?: MemberStart | null }>> {
     return this.get("/api/desktop/setup");
   }
 

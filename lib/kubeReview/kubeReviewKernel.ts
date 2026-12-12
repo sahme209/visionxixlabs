@@ -49,7 +49,7 @@ interface Parsed { ref: KubeObjectRef; key: string; body: Obj; file: string }
 
 function parseFile(path: string, text: string): { objects: Parsed[] } | { note: string } {
   if (text.length > KUBE_MAX_BYTES) return { note: "The file is too large for V19 to read here." };
-  if (/\{\{[\s\S]*?\}\}/.test(text)) return { note: "A Helm template. V19 reads plain manifests, not templates; render it with helm template to review the result." };
+  if (/\{\{[\s\S]*?\}\}/.test(text)) return { note: "A Helm template. V19 reviews it once CI sends the rendered chart (the V19 render step); until then, check it by hand." };
   let docs;
   try { docs = parseAllDocuments(text, { prettyErrors: false }); } catch { return { note: "The YAML could not be read." }; }
   const list = Array.isArray(docs) ? docs : [docs];
@@ -217,7 +217,7 @@ export function reviewKubernetes(input: { files: readonly KubeInputFile[]; tags?
     if (note) { files.push({ path: f.path, state: "not_checked", note, objects: 0 }); continue; }
     for (const [objs, into] of parsedSides) for (const o of objs) into.set(o.key, o);
     const read = parsedSides.reduce((n, [objs]) => Math.max(n, objs.length), 0);
-    if (looksKube && read > 0) files.push({ path: f.path, state: "read", note: null, objects: read });
+    if (looksKube && read > 0) files.push({ path: f.path, state: "read", note: f.note ?? null, objects: read });
   }
   for (const f of input.files.slice(KUBE_MAX_FILES)) files.push({ path: f.path, state: "not_checked", note: `V19 reads the first ${KUBE_MAX_FILES} manifest files of a change; this one was left out.`, objects: 0 });
   if (!files.length) return null;

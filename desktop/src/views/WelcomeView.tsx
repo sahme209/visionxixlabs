@@ -21,6 +21,7 @@ import { HOME_DRAFT_MAX_LENGTH, type HomePlanningContext, type HomePlanningInten
 import { desktopClient, type DeploymentOutcomeSummaryDto } from "../lib/desktopClient";
 import { HomePlanRunner } from "../components/home/HomePlanRunner";
 import { environmentCandidates, environmentMentioned, goalFromText, repositoryFromText, sourceFromText, type PlanTarget } from "../lib/homePlan";
+import { MemberStartCard } from "../components/home/MemberStartCard";
 import { SetupChecklist, type SetupDestination } from "../components/home/SetupChecklist";
 import { FirstReceipt } from "../components/home/FirstReceipt";
 import { WorkspaceUseCard } from "../components/home/WorkspaceUseCard";
@@ -392,6 +393,8 @@ function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspace
     </header>
     {askWorkspaceUse && onOpenSetup && <WorkspaceUseCard/>}
     {workspace && onOpenSetup && <SetupChecklist workspace={workspace} active={active} onOpen={onOpenSetup}/>}
+    {/* Invited members cannot do the owner steps; they get the job their role was given instead. */}
+    {workspace && !onOpenSetup && onDeploy && <MemberStartCard workspace={workspace} active={active} onOpenDeployments={onDeploy}/>}
     {workspace && <FirstReceipt key={workspace} active={active}/>}
     {onEditPlannerDraft && onReviewPlan && <form className="studio-home-planner" aria-label="Workspace planner" onSubmit={event => {
       event.preventDefault();

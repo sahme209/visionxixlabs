@@ -9,7 +9,7 @@ import { CI_FINAL, parsePipeline, type CiJobStatus } from "./ciKernel";
 import type { HostedMachines } from "./hostedRunnerAws";
 import type { HostedBilling } from "./hostedRunnerBilling";
 import {
-  admitRun, chargeForRun, estimateRun, holdRefusal, HOSTED_CI_MEMORY_MB, HOSTED_RUNNERS, HOSTED_SERVER_NAME, hostedBootScript, hostedLaunchToken, hostedSpeed,
+  admitRun, type AdmitRefusal, chargeForRun, estimateRun, holdRefusal, HOSTED_CI_MEMORY_MB, HOSTED_RUNNERS, HOSTED_SERVER_NAME, hostedBootScript, hostedLaunchToken, hostedSpeed,
   isHostedSpeed, machineStep, settledCents, type HostedSpeed,
 } from "./hostedRunners";
 
@@ -18,13 +18,18 @@ import {
  * /api/cron/hosted-runners every minute, only while V19_HOSTED_RUNNERS is on.
  *
  * For each workspace that switched hosted runners on, in this order:
- *   1. every waiting test run gets a hold (the most it can cost) or a refusal with the reason;
+ *   1. waiting test runs get a hold (the most they can cost) or a refusal with the reason: every one in
+ *      "auto" mode, only those a person started (startHostedRun) in "ask" mode, the default;
  *   2. every finished run on the workspace's hosted machine gets its charge;
  *   3. the machine is started when held runs wait, and removed after two idle minutes.
  *
  * Money comes from the workspace's prepaid balance (lib/ci/hostedRunnerBilling.ts): a run waits until
  * its hold is taken from the balance, so nothing runs unpaid, and its charge lands on the statement.
  */
+/** "ask": a person starts each waiting run on V19's machine. "auto": every waiting run is started. */
+export type HostedMode = "ask" | "auto";
+export const isHostedMode = (v: unknown): v is HostedMode => v === "ask" || v === "auto";
+
 export interface HostedDeps { machines: HostedMachines | null; billing: HostedBilling }
 export interface HostedReconcileResult { workspaces: number; held: number; refused: number; charged: number; started: number; removed: number; errors: number; notConfigured: boolean }
 
@@ -55,8 +60,35 @@ export async function pastRunSeconds(organizationId: string, speed: HostedSpeed,
   return charges.filter((c) => ofRepo.has(c.ciJobId)).map((c) => c.seconds).slice(0, HOSTED_RUNNERS.estimateRuns);
 }
 
-async function admitWaiting(orgId: string, speed: HostedSpeed, limitCents: number, deps: HostedDeps, now: Date, result: HostedReconcileResult) {
-  const def = hostedSpeed(speed);
+type WaitingJob = { id: string; owner: string; name: string; pipeline: unknown; status: string };
+type ChargeRow = { status: string; holdCents: number | null } | undefined;
+type Admitted = { ok: true; holdCents: number; sentence: string } | { ok: false; refusal: AdmitRefusal | "pipeline_invalid"; sentence: string; fix: string };
+
+/** Holds one waiting run (the most it can cost) or records why not. Shared by the cron and by a person's "Start it". */
+async function admitOne(orgId: string, speed: HostedSpeed, limitCents: number, job: WaitingJob, row: ChargeRow, billing: HostedBilling, now: Date): Promise<Admitted> {
+  const parsed = parsePipeline(JSON.stringify(job.pipeline));
+  if (!parsed.ok) return { ok: false, refusal: "pipeline_invalid", sentence: "This run's .v19/ci.json can't be read, so there is nothing to start.", fix: "Fix the file and push again." };
+  const estimate = estimateRun(hostedSpeed(speed), parsed.pipeline, await pastRunSeconds(orgId, speed, job.owner, job.name));
+  const mostCents = row?.status === "held" && row.holdCents ? row.holdCents : estimate.mostCents;
+  const money = await hostedMoney(orgId, now);
+  const heldOthers = money.heldCents - (row?.status === "held" ? row.holdCents ?? 0 : 0);
+  let decision = admitRun({ enabled: true, monthlyLimitCents: limitCents, spentThisMonthCents: money.spentCents, heldCents: heldOthers, balanceCents: "checked_by_hold", mostCents });
+  if (decision.ok) {
+    const hold = await billing.hold(orgId, job.id, decision.holdCents).catch(() => ({ ok: false as const, error: "ai_credit_reservation_unavailable" as const }));
+    if (!hold.ok) decision = holdRefusal(hold.error, decision.holdCents);
+  }
+  const data = decision.ok
+    ? { status: "held", holdCents: decision.holdCents, reason: null, sentence: estimate.sentence }
+    : { status: "refused", holdCents: null, reason: decision.refusal, sentence: `${decision.sentence} ${decision.fix}` };
+  await prisma.hostedRunCharge.upsert({ where: { ciJobId: job.id }, create: { ciJobId: job.id, organizationId: orgId, speed, ...data }, update: { speed, ...data } });
+  return decision.ok ? { ok: true, holdCents: decision.holdCents, sentence: estimate.sentence } : decision;
+}
+
+/**
+ * The cron's pass over waiting runs. In "auto" every waiting run is held or refused. In "ask" (the default)
+ * a run waits for a person to start it (startHostedRun); the cron only keeps those holds alive.
+ */
+async function admitWaiting(orgId: string, speed: HostedSpeed, mode: HostedMode, limitCents: number, deps: HostedDeps, now: Date, result: HostedReconcileResult) {
   const waiting = await prisma.ciJob.findMany({ where: { organizationId: orgId, status: { in: ["queued", "running"] }, cancelRequested: false }, orderBy: { createdAt: "asc" }, take: 50, select: { id: true, owner: true, name: true, pipeline: true, status: true } });
   if (!waiting.length) return;
   const existing = new Map((await prisma.hostedRunCharge.findMany({ where: { ciJobId: { in: waiting.map((j) => j.id) } } })).map((c) => [c.ciJobId, c] as const));
@@ -67,23 +99,31 @@ async function admitWaiting(orgId: string, speed: HostedSpeed, limitCents: numbe
     const row = existing.get(job.id);
     if (row?.status === "held" && alive.has(job.id)) continue;
     if (job.status === "running" && row?.status !== "held") continue; // ran on the workspace's own runner, or already settled
-    const parsed = parsePipeline(JSON.stringify(job.pipeline));
-    if (!parsed.ok) continue; // the claim route fails it with the reason; nothing to hold
-    const estimate = estimateRun(def, parsed.pipeline, await pastRunSeconds(orgId, speed, job.owner, job.name));
-    const mostCents = row?.status === "held" && row.holdCents ? row.holdCents : estimate.mostCents;
-    const money = await hostedMoney(orgId, now);
-    const heldOthers = money.heldCents - (row?.status === "held" ? row.holdCents ?? 0 : 0);
-    let decision = admitRun({ enabled: true, monthlyLimitCents: limitCents, spentThisMonthCents: money.spentCents, heldCents: heldOthers, balanceCents: "checked_by_hold", mostCents });
-    if (decision.ok) {
-      const hold = await deps.billing.hold(orgId, job.id, decision.holdCents).catch(() => ({ ok: false as const, error: "ai_credit_reservation_unavailable" as const }));
-      if (!hold.ok) decision = holdRefusal(hold.error, decision.holdCents);
-    }
-    const data = decision.ok
-      ? { status: "held", holdCents: decision.holdCents, reason: null, sentence: estimate.sentence }
-      : { status: "refused", holdCents: null, reason: decision.refusal, sentence: `${decision.sentence} ${decision.fix}` };
-    await prisma.hostedRunCharge.upsert({ where: { ciJobId: job.id }, create: { ciJobId: job.id, organizationId: orgId, speed, ...data }, update: { speed, ...data } });
-    if (decision.ok) result.held += 1; else result.refused += 1;
+    if (mode === "ask" && row?.status !== "held") continue; // nobody started it on V19's machine
+    const admitted = await admitOne(orgId, speed, limitCents, job, row, deps.billing, now);
+    if (admitted.ok) result.held += 1;
+    else if (admitted.refusal !== "pipeline_invalid") result.refused += 1;
   }
+}
+
+export type StartHostedRunResult = Admitted | { ok: false; refusal: "hosted_runners_off" | "job_not_waiting"; sentence: string; fix: string };
+
+/**
+ * A person starts one waiting run on V19's machine: the run is held from the balance (the most it can
+ * cost) or refused with the same sentence and fix as the cron. Audited with who started it.
+ */
+export async function startHostedRun(organizationId: string, ciJobId: string, userId: string, billing: HostedBilling, now = new Date()): Promise<StartHostedRunResult> {
+  const setting = await prisma.hostedRunnerSetting.findUnique({ where: { organizationId } });
+  if (!setting?.enabled) return { ok: false, refusal: "hosted_runners_off", sentence: "V19-hosted runners are off for this workspace.", fix: "Switch them on in Runners." };
+  const job = await prisma.ciJob.findFirst({ where: { id: ciJobId, organizationId }, select: { id: true, owner: true, name: true, pipeline: true, status: true, cancelRequested: true } });
+  if (!job || job.status !== "queued" || job.cancelRequested) return { ok: false, refusal: "job_not_waiting", sentence: "This run isn't waiting any more.", fix: "Refresh to see where it is." };
+  const row = await prisma.hostedRunCharge.findUnique({ where: { ciJobId } });
+  if (row?.status === "held") return { ok: true, holdCents: row.holdCents ?? 0, sentence: row.sentence ?? "Already started on V19's machine." };
+  if (row && (row.status === "charged" || row.status === "free")) return { ok: false, refusal: "job_not_waiting", sentence: "This run is already settled.", fix: "Refresh to see where it is." };
+  const speed: HostedSpeed = isHostedSpeed(setting.speed) ? setting.speed : "standard";
+  const admitted = await admitOne(organizationId, speed, setting.monthlyLimitCents, job, row ?? undefined, billing, now);
+  await audit(organizationId, "hosted_runner.run_started", `ci_job:${ciJobId}`, admitted.ok ? { speed, holdCents: admitted.holdCents } : { speed, refusal: admitted.refusal }, userId);
+  return admitted;
 }
 
 async function settleFinished(orgId: string, hostServerIds: string[], limitCents: number, deps: HostedDeps, now: Date, result: HostedReconcileResult) {
@@ -190,7 +230,8 @@ export async function reconcileHostedRunners(deps: HostedDeps, now = new Date())
       const hostIds = (await prisma.hostedRunnerMachine.findMany({ where: { organizationId: orgId, hostingServerId: { not: null }, OR: [{ removedAt: null }, { removedAt: { gte: monthStart(now) } }] }, select: { hostingServerId: true } }))
         .map((m) => m.hostingServerId).filter((x): x is string => Boolean(x));
       await settleFinished(orgId, [...new Set(hostIds)], limit, deps, now, result);
-      if (enabled) await admitWaiting(orgId, speed, limit, deps, now, result);
+      const mode: HostedMode = setting && isHostedMode(setting.mode) ? setting.mode : "ask";
+      if (enabled) await admitWaiting(orgId, speed, mode, limit, deps, now, result);
       await tendMachine(orgId, speed, enabled, setting?.updatedByUserId ?? "system", deps, now, result);
     } catch {
       result.errors += 1;

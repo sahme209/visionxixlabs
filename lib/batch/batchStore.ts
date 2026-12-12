@@ -13,6 +13,7 @@ import { readSoloWorkspaceFacts, soloSelfApprovalDecision, type SoloWorkspaceRep
 import {
   BATCH_LEASE_MS, BATCH_MAX_BACKFILL_RUNS, TASK_FINAL, afterFailedAttempt, appendTail, attemptsOf, backfillTimes, definitionDigest,
   attentionItems, BATCH_MAX_CATCH_UP_RUNS, downstreamToStart, dueScheduleTimes, mergeMissed, type MissedWindow, flowTriggerCycle, initialTaskStates, runDataDate, nextScheduledRun, parseDefinition, propagate, retryTaskStates, runEvidence, runStatusOf, slaDueAt, summarizeChange,
+  afterWaitAttempt, definitionServers, outputEnvKey, outputsOf, parseTaskOutputs, recordAttempt, runParams, storedOverrides, taskImage, taskServerId, upstreamOf,
   type AttemptRecord, type BatchDefinition, type RunStatus, type TaskState, type TaskStatus,
 } from "./batchKernel";
 import { resendSendOptions } from "@/lib/email/resendSend";
@@ -137,11 +138,11 @@ export async function batchOverview(actor: BatchActor) {
       };
     }),
     needsYou: attentionItems({
-      flows: flows.map((f) => ({ id: f.id, name: f.name, status: f.status, serverId: f.serverId, schedule: definitionOf(f.definition)?.schedule ?? null, missed: missedOf(f) })),
+      flows: flows.map((f) => ({ id: f.id, name: f.name, status: f.status, serverId: f.serverId, serverIds: (() => { const d = definitionOf(f.definition); return d ? definitionServers(d) : undefined; })(), schedule: definitionOf(f.definition)?.schedule ?? null, missed: missedOf(f) })),
       runs: recent,
       changes: changes.map((c) => ({ id: c.id, flowId: c.flowId, flowName: flows.find((f) => f.id === c.flowId)?.name ?? "", createdAt: c.createdAt, mine: c.requestedByUserId === actor.userId })),
       // A flow's server that isn't an active server any more counts as offline.
-      serversOnline: Object.fromEntries(flows.filter((f) => f.serverId).map((f) => { const srv = servers.find((x) => x.id === f.serverId); return [f.serverId as string, srv ? online(srv) : false]; })),
+      serversOnline: Object.fromEntries(flows.flatMap((f) => { const d = definitionOf(f.definition); return d ? definitionServers(d) : f.serverId ? [f.serverId] : []; }).map((id) => { const srv = servers.find((x) => x.id === id); return [id, srv ? online(srv) : false]; })),
     }),
     pendingChanges: changes.map((c) => ({ id: c.id, flowId: c.flowId, flowName: flows.find((f) => f.id === c.flowId)?.name ?? "", baseVersion: c.baseVersion, summary: c.summary, reason: c.reason, requestedByUserId: c.requestedByUserId, createdAt: c.createdAt, definition: c.definition, definitionDigest: c.definitionDigest, mine: c.requestedByUserId === actor.userId })),
   };
@@ -173,8 +174,11 @@ export async function proposeBatchChange(actor: BatchActor, input: { flowId?: un
   const parsed = parseDefinition(input.definition);
   if (!parsed.ok) return fail(parsed.error, 400, parsed.detail);
   const def = parsed.definition;
-  const server = await prisma.hostingServer.findFirst({ where: { id: def.serverId, organizationId: actor.organizationId, status: "active" }, select: { id: true } });
-  if (!server) return fail("server_not_found", 400);
+  const wanted = definitionServers(def);
+  const servers = await prisma.hostingServer.findMany({ where: { id: { in: wanted }, organizationId: actor.organizationId, status: "active" }, select: { id: true } });
+  if (!servers.some((x) => x.id === def.serverId)) return fail("server_not_found", 400);
+  const missingFor = def.tasks.find((t) => !servers.some((x) => x.id === taskServerId(def, t)));
+  if (missingFor) return fail("task_server_not_found", 400, missingFor.name);
   if (def.environmentId && !(await prisma.environment.findFirst({ where: { id: def.environmentId, organizationId: actor.organizationId }, select: { id: true } }))) return fail("environment_not_found", 400);
   const digest = definitionDigest(def);
   const links = await triggerProblem(prisma, actor.organizationId, typeof input.flowId === "string" ? input.flowId : null, def).catch(() => ({ error: "batch_unavailable" }));
@@ -279,7 +283,7 @@ export async function setBatchFlowPaused(actor: BatchActor, flowId: string, paus
   // Times skipped while paused are never run by themselves (the pause was a choice): they wait as "missed" for a
   // person to run or leave. Counted from when it was paused, or from its last schedule time if that is unknown.
   const since = flow.pausedAt ?? null;
-  const skipped = !paused && def?.schedule && since ? dueScheduleTimes(def.schedule, new Date(since.getTime() + 1), now, 0).missed : null;
+  const skipped = !paused && def?.schedule && since ? dueScheduleTimes(def.schedule, new Date(since.getTime() + 1), now, 0, def.timezone).missed : null;
   const missed = mergeMissed(missedOf(flow), skipped);
   const moved = await prisma.batchFlow.updateMany({
     where: { id: flow.id, status: flow.status, missedCount: flow.missedCount },
@@ -314,7 +318,7 @@ export async function decideMissedRuns(actor: BatchActor, flowId: string, decisi
   if (!def.schedule) return fail("flow_has_no_schedule", 409);
   const freeze = await frozen(actor.organizationId, def.environmentId, now);
   if (freeze) return fail("environment_frozen", 409, freeze);
-  const due = dueScheduleTimes(def.schedule, held.from, held.to, BATCH_MAX_BACKFILL_RUNS);
+  const due = dueScheduleTimes(def.schedule, held.from, held.to, BATCH_MAX_BACKFILL_RUNS, def.timezone);
   // What stays missed: the older times beyond the limit (still a lower bound when the held window was).
   const rest: MissedWindow | null = due.missed ? { ...due.missed, atLeast: due.missed.atLeast || held.atLeast } : null;
   const claimed = await prisma.batchFlow.updateMany({ where: { id: flow.id, missedCount: flow.missedCount, missedTo: flow.missedTo }, data: missedColumns(rest) });
@@ -327,11 +331,13 @@ export async function decideMissedRuns(actor: BatchActor, flowId: string, decisi
 
 // ---------- runs ----------
 
-async function createRun(flow: { id: string; organizationId: string; version: number; definitionDigest: string | null }, def: BatchDefinition, trigger: "schedule" | "manual" | "backfill" | "upstream", logicalDate: Date, requestedByUserId: string | null, rethrowUnexpected = false, triggeredByRunId: string | null = null, withSla = trigger !== "backfill"): Promise<string | null> {
+const targetOf = (def: BatchDefinition, taskName: string): string => { const t = def.tasks.find((x) => x.name === taskName); return t ? taskServerId(def, t) : def.serverId; };
+
+async function createRun(flow: { id: string; organizationId: string; version: number; definitionDigest: string | null }, def: BatchDefinition, trigger: "schedule" | "manual" | "backfill" | "upstream", logicalDate: Date, requestedByUserId: string | null, rethrowUnexpected = false, triggeredByRunId: string | null = null, withSla = trigger !== "backfill", overrides: Record<string, string> | null = null): Promise<string | null> {
   try {
     return await prisma.$transaction(async (tx) => {
-      const run = await tx.batchRun.create({ data: { organizationId: flow.organizationId, flowId: flow.id, version: flow.version, definitionDigest: flow.definitionDigest ?? "", trigger, logicalDate, requestedByUserId, triggeredByRunId, slaDueAt: withSla ? slaDueAt(def, logicalDate) : null } });
-      await tx.batchTaskRun.createMany({ data: initialTaskStates(def).map((s) => ({ organizationId: flow.organizationId, runId: run.id, flowId: flow.id, taskName: s.name, status: s.status })) });
+      const run = await tx.batchRun.create({ data: { organizationId: flow.organizationId, flowId: flow.id, version: flow.version, definitionDigest: flow.definitionDigest ?? "", trigger, logicalDate, requestedByUserId, triggeredByRunId, slaDueAt: withSla ? slaDueAt(def, logicalDate) : null, ...(overrides && Object.keys(overrides).length ? { params: overrides } : {}) } });
+      await tx.batchTaskRun.createMany({ data: initialTaskStates(def).map((s) => ({ organizationId: flow.organizationId, runId: run.id, flowId: flow.id, taskName: s.name, status: s.status, targetServerId: targetOf(def, s.name) })) });
       return run.id;
     });
   } catch (err) {
@@ -341,15 +347,19 @@ async function createRun(flow: { id: string; organizationId: string; version: nu
   }
 }
 
-export async function runBatchFlowNow(actor: BatchActor, flowId: string, now = new Date()): Promise<Result<{ runId: string }>> {
+export async function runBatchFlowNow(actor: BatchActor, flowId: string, now = new Date(), given?: unknown): Promise<Result<{ runId: string }>> {
   if (!canOperate(actor)) return fail("operator_required", 403);
   const flow = await prisma.batchFlow.findFirst({ where: { id: flowId, organizationId: actor.organizationId } });
   if (!flow) return fail("flow_not_found", 404);
   const def = definitionOf(flow.definition);
   if (flow.status !== "active" || !def) return fail("flow_not_active", 409);
-  const runId = await createRun(flow, def, "manual", new Date(Math.floor(now.getTime() / 1000) * 1000), actor.userId);
+  // Only the settings the approved definition declares can be given, so a run is still the approved version.
+  const settings = runParams(def, given);
+  if (!settings.ok) return fail(settings.error, 400, settings.detail);
+  const changed = Object.keys(settings.overrides).sort();
+  const runId = await createRun(flow, def, "manual", new Date(Math.floor(now.getTime() / 1000) * 1000), actor.userId, false, null, true, settings.overrides);
   if (!runId) return fail("batch_unavailable", 503);
-  await audit(actor.organizationId, "batch.run_started", flow.id, `Started batch flow ${flow.name} version ${flow.version} by hand`, actor.userId, { runId, surface: actor.surface });
+  await audit(actor.organizationId, "batch.run_started", flow.id, `Started batch flow ${flow.name} version ${flow.version} by hand${changed.length ? ` with ${changed.map((k) => `${k}=${settings.overrides[k]}`).join(", ").slice(0, 300)}` : ""}`, actor.userId, { runId, surface: actor.surface, ...(changed.length ? { params: settings.overrides } : {}) });
   return { ok: true, data: { runId } };
 }
 
@@ -367,7 +377,7 @@ export async function backfillBatchFlow(actor: BatchActor, flowId: string, input
   if (!def.schedule) return fail("flow_has_no_schedule", 409);
   const freeze = await frozen(actor.organizationId, def.environmentId, now);
   if (freeze) return fail("environment_frozen", 409, freeze);
-  const times = backfillTimes(def.schedule, from, to, BATCH_MAX_BACKFILL_RUNS);
+  const times = backfillTimes(def.schedule, from, to, BATCH_MAX_BACKFILL_RUNS, def.timezone);
   if (times === null) return fail("backfill_too_many", 400);
   if (!times.length) return fail("backfill_empty", 400);
   const runIds: string[] = [];
@@ -406,10 +416,12 @@ export async function retryBatchRun(actor: BatchActor, runId: string, now = new 
         organizationId: run.organizationId, flowId: run.flowId, version: run.version, definitionDigest: run.definitionDigest, trigger: "retry",
         logicalDate: new Date(Math.floor(now.getTime() / 1000) * 1000), retryOfRunId: run.id, retryForDate: forDate, requestedByUserId: actor.userId,
         slaDueAt: run.trigger === "backfill" ? null : slaDueAt(def, now),
+        ...(run.params ? { params: run.params as object } : {}),
       } });
       await tx.batchTaskRun.createMany({ data: plan.states.map((st) => ({
-        organizationId: run.organizationId, runId: created.id, flowId: run.flowId, taskName: st.name, status: st.status,
-        ...(st.status === "succeeded" ? { finishedAt: now, logTail: `##v19 succeeded in run ${run.id}; carried over, not run again\n` } : {}),
+        organizationId: run.organizationId, runId: created.id, flowId: run.flowId, taskName: st.name, status: st.status, targetServerId: targetOf(def, st.name),
+        // A carried-over task keeps the values it handed on, so the tasks after it still read them.
+        ...(st.status === "succeeded" ? { finishedAt: now, logTail: `##v19 succeeded in run ${run.id}; carried over, not run again\n`, ...(Object.keys(outputsOf(tasks.find((t) => t.taskName === st.name)?.outputs)).length ? { outputs: outputsOf(tasks.find((t) => t.taskName === st.name)?.outputs) } : {}) } : {}),
       })) });
       return created.id;
     });
@@ -447,7 +459,7 @@ async function settleRun(runId: string, now: Date, cancelled = false): Promise<v
   const next = def ? propagate(def, states) : states;
   for (const s of next) {
     const before = states.find((x) => x.name === s.name);
-    if (before && before.status !== s.status) await prisma.batchTaskRun.updateMany({ where: { runId, taskName: s.name, status: before.status }, data: { status: s.status, ...(s.status === "upstream_failed" ? { finishedAt: now } : {}) } });
+    if (before && before.status !== s.status) await prisma.batchTaskRun.updateMany({ where: { runId, taskName: s.name, status: before.status }, data: { status: s.status, ...(s.status === "upstream_failed" || s.status === "skipped" ? { finishedAt: now } : {}) } });
   }
   const anyCancelled = cancelled || next.some((s) => s.status === "cancelled");
   const status: RunStatus = runStatusOf(next, anyCancelled);
@@ -462,7 +474,11 @@ async function settleRun(runId: string, now: Date, cancelled = false): Promise<v
     runId, flowId: run.flowId, flowName: flow?.name ?? "", version: run.version, definitionDigest: run.definitionDigest,
     approvedChangeId: runChange?.id ?? null, approvedByUserId: runChange?.decidedByUserId ?? null, selfApproved: runChange?.selfApproved ?? false,
     trigger: run.trigger, logicalDate: run.logicalDate.toISOString(), status, slaMissed, serverId: servers[0] ?? null,
-    tasks: finalTasks.map((t) => ({ name: t.taskName, status: t.status, attempts: attemptsOf(t.attempts) })),
+    tasks: finalTasks.map((t) => {
+      const outputs = outputsOf(t.outputs);
+      return { name: t.taskName, status: t.status, attempts: attemptsOf(t.attempts), ...(Object.keys(outputs).length ? { outputs } : {}), ...(t.serverId && def && t.serverId !== def.serverId ? { serverId: t.serverId } : {}) };
+    }),
+    ...(def && Object.keys(storedOverrides(def, run.params)).length ? { params: storedOverrides(def, run.params) } : {}),
     ...(run.retryOfRunId ? { retryOfRunId: run.retryOfRunId } : {}),
     ...(run.triggeredByRunId ? { triggeredByRunId: run.triggeredByRunId } : {}),
   });
@@ -494,10 +510,17 @@ export async function claimBatchTask(server: AgentServer, now = new Date()): Pro
   // A server that only runs batch tasks still counts as online while it keeps asking for work.
   await prisma.hostingServer.update({ where: { id: server.id }, data: { lastSeenAt: now } }).catch(() => undefined);
   await tickSchedules(now, server.organizationId).catch(() => undefined);
-  const flows = await prisma.batchFlow.findMany({ where: { organizationId: server.organizationId, serverId: server.id, status: "active" }, select: { id: true } });
+  const flows = await prisma.batchFlow.findMany({ where: { organizationId: server.organizationId, status: "active" }, select: { id: true, serverId: true }, take: 500 });
   if (!flows.length) return null;
+  // This server's tasks: the ones that name it, and tasks from before tasks could name a server whose flow runs here.
   const candidates = await prisma.batchTaskRun.findMany({
-    where: { organizationId: server.organizationId, flowId: { in: flows.map((f) => f.id) }, status: "queued", OR: [{ notBefore: null }, { notBefore: { lte: now } }] },
+    where: {
+      organizationId: server.organizationId, flowId: { in: flows.map((f) => f.id) }, status: "queued",
+      AND: [
+        { OR: [{ notBefore: null }, { notBefore: { lte: now } }] },
+        { OR: [{ targetServerId: server.id }, { targetServerId: null, flowId: { in: flows.filter((f) => f.serverId === server.id).map((f) => f.id) } }] },
+      ],
+    },
     orderBy: { createdAt: "asc" }, take: 50,
   });
   if (!candidates.length) return null;
@@ -517,11 +540,11 @@ export async function claimBatchTask(server: AgentServer, now = new Date()): Pro
       defs.set(key, definitionOf(change?.definition));
     }
     const def = defs.get(key);
-    if (!def || def.serverId !== server.id) continue;
+    if (!def) continue;
+    const task = def.tasks.find((t) => t.name === c.taskName);
+    if (!task || taskServerId(def, task) !== server.id) continue;
     const active = activeByFlow.get(run.flowId) ?? new Set<string>();
     if (run.status === "queued" && active.size >= def.maxActiveRuns) continue;
-    const task = def.tasks.find((t) => t.name === c.taskName);
-    if (!task) continue;
     const attempt = c.attempt + 1;
     const won = await prisma.batchTaskRun.updateMany({ where: { id: c.id, status: "queued" }, data: { status: "running", attempt, serverId: server.id, startedAt: now, leaseExpiresAt: new Date(now.getTime() + BATCH_LEASE_MS), exitCode: null, cancelRequested: false, logTail: appendTail(c.logTail, `${c.logTail ? "\n" : ""}##v19 attempt ${attempt} on this server at ${now.toISOString()}\n`) } });
     if (won.count !== 1) continue;
@@ -530,9 +553,17 @@ export async function claimBatchTask(server: AgentServer, now = new Date()): Pro
     const secrets = def.secrets?.length
       ? (await secretsForWorkload(server.organizationId, def.secrets, def.environmentId, { kind: "batch", key: `batch:${run.flowId}`, id: run.id, label: `Batch flow ${def.name}` }, now).catch(() => ({ values: [] as Array<[string, string]> }))).values.map(([n, v]) => [secretEnvKey(n), v] as [string, string])
       : [];
+    // Run settings (defaults with this run's values) and the values upstream tasks handed on.
+    const params = Object.fromEntries(Object.entries({ ...(def.params ?? {}), ...storedOverrides(def, run.params) }).map(([k, v]) => [`V19_PARAM_${k}`, v]));
+    const upstream = upstreamOf(def, task.name);
+    const handed: Record<string, string> = {};
+    if (upstream.length) {
+      for (const up of await prisma.batchTaskRun.findMany({ where: { runId: run.id, taskName: { in: upstream }, status: "succeeded" }, select: { taskName: true, outputs: true } }).catch(() => []))
+        for (const [name, value] of Object.entries(outputsOf(up.outputs))) handed[outputEnvKey(up.taskName, name)] = value;
+    }
     return {
-      taskRunId: c.id, runId: run.id, flow: def.name, task: task.name, attempt, image: def.image, command: task.command, timeoutMinutes: task.timeoutMinutes,
-      env: { ...def.env, V19_RUN_ID: run.id, V19_TASK: task.name, V19_ATTEMPT: String(attempt), V19_LOGICAL_DATE: (run.retryForDate ?? run.logicalDate).toISOString(), V19_FLOW: def.name },
+      taskRunId: c.id, runId: run.id, flow: def.name, task: task.name, attempt, image: taskImage(def, task), command: task.command, timeoutMinutes: task.timeoutMinutes,
+      env: { ...def.env, ...params, ...handed, V19_RUN_ID: run.id, V19_TASK: task.name, V19_ATTEMPT: String(attempt), V19_LOGICAL_DATE: (run.retryForDate ?? run.logicalDate).toISOString(), V19_FLOW: def.name },
       secrets,
     };
   }
@@ -558,20 +589,34 @@ export async function reportBatchTask(server: AgentServer, taskRunId: string, re
 }
 
 async function finishAttempt(task: { id: string; runId: string; flowId: string; taskName: string; attempt: number; startedAt: Date | null; attempts: unknown; logTail: string | null; status: string }, outcome: "succeeded" | "failed" | "timed_out" | "cancelled", exitCode: number | null, reason: string | null, now: Date, log = ""): Promise<void> {
-  const record: AttemptRecord = { attempt: task.attempt, status: outcome, exitCode, reason, startedAt: task.startedAt?.toISOString() ?? null, finishedAt: now.toISOString() };
-  const attempts = [...attemptsOf(task.attempts), record];
   let status: TaskStatus = outcome === "succeeded" ? "succeeded" : outcome === "cancelled" ? "cancelled" : "failed";
   let notBefore: Date | null = null;
+  let recorded: string = outcome, why = reason, waiting = false;
+  const earlier = attemptsOf(task.attempts);
   if (status === "failed") {
     const run = await prisma.batchRun.findFirst({ where: { id: task.runId }, select: { definitionDigest: true, flowId: true } });
     const change = run ? await approvedChangeFor(run.flowId, run.definitionDigest) : null;
     const spec = definitionOf(change?.definition)?.tasks.find((t) => t.name === task.taskName);
-    const next = spec ? afterFailedAttempt(spec, task.attempt, now) : { status: "failed" as const };
-    if (next.status === "queued") { status = "queued"; notBefore = next.notBefore; }
+    if (spec?.waitFor) {
+      // A waiting task: "not yet" is not a failure. Check again until its window (from the first try) closes.
+      const first = earlier[0]?.startedAt ? new Date(earlier[0].startedAt) : task.startedAt ?? now;
+      const next = afterWaitAttempt(spec.waitFor, first, now);
+      waiting = true;
+      if (next.status === "queued") { status = "queued"; notBefore = next.notBefore; recorded = "not_yet"; }
+      else why = "wait_timed_out";
+    } else {
+      const next = spec ? afterFailedAttempt(spec, task.attempt, now) : { status: "failed" as const };
+      if (next.status === "queued") { status = "queued"; notBefore = next.notBefore; }
+    }
   }
-  const tail = appendTail(task.logTail, `${log}${log && !log.endsWith("\n") ? "\n" : ""}##v19 attempt ${task.attempt} ${outcome}${exitCode !== null ? ` (exit ${exitCode})` : ""}${reason ? `: ${reason}` : ""}${status === "queued" ? `; retrying after ${notBefore!.toISOString()}` : ""}\n`);
+  const record: AttemptRecord = { attempt: task.attempt, status: recorded, exitCode, reason: why, startedAt: task.startedAt?.toISOString() ?? null, finishedAt: now.toISOString() };
+  const attempts = recordAttempt(earlier, record);
+  const full = `${task.logTail ?? ""}${log}`;
+  // Values handed on come from the final, successful attempt only.
+  const outputs = status === "succeeded" ? parseTaskOutputs(full.slice(Math.max(0, full.lastIndexOf(`##v19 attempt ${task.attempt} on this server`)))) : {};
+  const tail = appendTail(task.logTail, `${log}${log && !log.endsWith("\n") ? "\n" : ""}##v19 attempt ${task.attempt} ${recorded === "not_yet" ? "not ready yet" : outcome}${exitCode !== null ? ` (exit ${exitCode})` : ""}${why ? `: ${why}` : ""}${status === "queued" ? `; ${waiting ? "checking again" : "retrying"} after ${notBefore!.toISOString()}` : ""}\n`);
   const done = await prisma.batchTaskRun.updateMany({ where: { id: task.id, status: "running" }, data: {
-    status, exitCode, attempts: attempts as object[], logTail: tail, leaseExpiresAt: null, notBefore,
+    status, exitCode, attempts: attempts as object[], logTail: tail, leaseExpiresAt: null, notBefore, ...(Object.keys(outputs).length ? { outputs } : {}),
     ...(status === "queued" ? { serverId: null } : { finishedAt: now }),
   } });
   if (done.count === 1) await settleRun(task.runId, now);
@@ -593,7 +638,7 @@ export async function tickSchedules(now = new Date(), organizationId?: string, b
       if (!def?.schedule || !flow.nextRunAt) continue;
       // Every schedule time since nextRunAt is due. Normally that is one; after an outage there can be many: the
       // flow's catch-up rule runs the newest one (default) or up to 24 newest, and the rest are kept as "missed".
-      const due = dueScheduleTimes(def.schedule, flow.nextRunAt, now, def.catchUp === "all" ? BATCH_MAX_CATCH_UP_RUNS : 1);
+      const due = dueScheduleTimes(def.schedule, flow.nextRunAt, now, def.catchUp === "all" ? BATCH_MAX_CATCH_UP_RUNS : 1, def.timezone);
       const held = missedOf(flow);
       const missed = mergeMissed(held, due.missed);
       // Claim these schedule times by moving nextRunAt on first; a parallel tick (or a person deciding about the

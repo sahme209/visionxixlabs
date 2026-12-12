@@ -194,6 +194,23 @@ will really create, change or destroy; it does not open modules or follow variab
 is said to be not checked. The most it says is "nothing unusual found". Kernel `lib/tfReview/tfReviewKernel.ts`,
 fetch `tfReviewRead.ts`, tests `lib/tfReview/__tests__`.
 
+## What is in it: commits and tickets (December 12)
+
+The code lane opens with one node, "N commits": the commits between the live commit and the commit under review
+(newest first, ten shown), who wrote them, and the ticket keys their messages name ("PAY-12", "V19-4", "#88";
+standards such as UTF-8 or SHA-256 are left out). It is what Octopus calls deployment changes and release notes,
+read at approval time from GitHub's or V19 Code's commit list. V19 takes the keys from the messages as written
+and does not open the tickets. Pure rules `lib/reach/commitList.ts`; recorded with the decision as `commits`
+("4 commits; tickets PAY-12") and in `reach.csv`.
+
+## A release waiting for a person (December 12)
+
+When a deploy-process release pauses at a manual intervention (cockpit Delivery → Deploy processes → Releases),
+the pause shows the same "What this touches" picture, subject kind `release_pause` (`?run=<id>`). It compares the
+release's commit with what ran in that environment before the run started, never with what the run's own
+earlier parts already deployed. Continue or Stop records the reach beside the answer (`ApprovalReach`
+`subjectKind` `release_pause`, decision approve or reject), with whether the person opened the picture.
+
 ## When a review could not run
 
 If one of the reviews above fails outright (not a file it could not read, which the review itself reports as "not
@@ -229,15 +246,45 @@ code that reads or writes it will fail, and the data in it is gone." The close-u
 file and line and the safer way (add first, remove in a later release). The result is part of the reach snapshot
 and digest, so it is recorded with the decision.
 
-Honesty: it never says "safe". A migration written as code (Rails, Alembic, Knex), a file GitHub sent without
-text, and a statement it does not recognise are counted as not checked, never as harmless, and are named in the
-sentence. It reads Postgres and MySQL spellings; other dialects may show as not recognised. Editing a migration
-that already exists is flagged too, because databases that ran it will not run the new text. It is evidence for
-the approver, never a block.
+### Migrations written as code (December 12, 2026)
+
+Most teams never write a `.sql` migration by hand, so the Undo check also reads migrations written as code
+(`lib/undoCheck/codeMigrations.ts`) and sorts what it finds into the same kinds:
+
+| Written with | What V19 recognises |
+|---|---|
+| Rails, Ecto | `remove_column`, `drop_table`, `rename_column`, `rename_table`, `change_column`, `change_column_null`, required `add_column` with no default, `change_table` / `alter table` blocks, unique indexes and constraints, `update_all`, `delete_all`, `execute` |
+| Django | `RemoveField`, `DeleteModel`, `RenameField`, `RenameModel`, `AlterField`, `AddField` without `null=True` or `db_default`, `AddConstraint`, `RunSQL`, `RunPython` (listed as not read) |
+| Alembic | `op.drop_column`, `op.drop_table`, `op.rename_table`, `op.alter_column` (rename, type, `nullable=False`), required `op.add_column`, `batch_alter_table` blocks, constraints, `op.execute` |
+| Knex, Kysely | `dropTable`, `dropColumn`, `renameColumn`, `renameTable`, `.alter()`, `.notNullable()` with no default in `alterTable`, `.unique()`, `raw` |
+| Sequelize, TypeORM | `removeColumn`, `dropTable`, `renameColumn`, `changeColumn`, required `addColumn`, `bulkDelete`, `bulkUpdate`, and the SQL inside `queryRunner.query(...)` and `sequelize.query(...)` |
+| Laravel | `Schema::drop`, `dropColumn`, `renameColumn`, `->change()`, a new column in `Schema::table` with no `nullable()` or `default()`, `DB::statement` |
+| EF Core | `DropColumn`, `DropTable`, `RenameColumn`, `RenameTable`, `AlterColumn`, required `AddColumn` with no default, `Sql(...)` |
+| Go, Java, Kotlin, Scala | the SQL inside `Exec` / `ExecContext` / `execute` / `executeUpdate` strings |
+| Liquibase XML and YAML | `dropColumn`, `dropTable`, `renameColumn`, `renameTable`, `modifyDataType`, `addNotNullConstraint`, constraints, `sql`, `delete`, `update` |
+
+How it reads them, and where it stops:
+
+- Only the way up is read: `up`, `upgrade` or `change`. The `down` part and Liquibase `<rollback>` blocks are
+  left out, so a `drop_table` that only undoes the migration is not counted.
+- SQL inside a plain string goes to the SQL reader. SQL put together when the migration runs (an interpolated
+  or joined string, a variable) is listed as not recognised.
+- It reads by pattern. Helpers, loops and conditions are not followed, so every file read this way is marked
+  "read by pattern" and the sentence ends "Migrations written as code are read by pattern, so anything built in
+  helper code is not seen." An all-additive result still says only "should still run".
+- Only a migration the release adds whole is read. An existing code migration that was edited, a file where
+  V19 recognises no schema change (a Mongo script, a data backfill class), EF Core designer files and model
+  snapshots aside, and a form it does not know are "not checked", never harmless.
+
+Honesty: it never says "safe". A file GitHub sent without text, an edited code migration, a migration V19
+recognises nothing in and a statement it does not recognise are counted as not checked, never as harmless, and
+are named in the sentence. It reads Postgres and MySQL spellings; other dialects may show as not recognised.
+Editing a migration that already exists is flagged too, because databases that ran it will not run the new text.
+It is evidence for the approver, never a block.
 
 An empty lane says it found nothing on record ("No V19 secret is handed to it here"), never that nothing
-is affected. When the diff cannot be read the code lane says why (GitHub not connected, no live commit yet,
-V19 Code repositories not compared here yet). A flag is shown because it is live where the change lands;
+is affected. When the diff cannot be read the code lane says why (GitHub or V19 Code not connected, no live
+commit yet, too many commits on V19 Code). A flag is shown because it is live where the change lands;
 whether the change reads it is not known, and its close-up says so. Secret values are never read: names,
 versions and fingerprints only.
 
@@ -324,7 +371,12 @@ not a gap, the same rule as looks in the preview window.
 
 - Hosting, secrets, flags and runners are V19's own products. A workspace that deploys elsewhere sees those
   lanes empty with a reason; customers, code and history still come from approvals, environments and GitHub.
-- Merge approvals on V19 Code show everything except the code lane.
+- V19 Code (Forgejo) changes (December 12) get the full code lane: V19 Code's compare lists commits, not files,
+  so Reach reads up to 40 commits one by one (`lib/reach/reachForgejo.ts`, pure rules in `forgejoFiles.ts`:
+  first status wins, added-then-removed files dropped, merge commits left out) and gives every change review a
+  reader on the same server (`ReviewFileReader`). Past 40 commits it lists no files and says the pull request
+  does. SQL migrations get a line-by-line patch built from both commits for the Undo check (not a real diff:
+  an edited migration reads as edited, which is what the check needs).
 - The Kubernetes review reads plain manifests and Kustomize files as written; it does not render Helm charts or
   build Kustomize overlays, and says so for each template it skips.
 - The dependency review reads lockfiles as written: Go's indirect modules only as `go.mod` lists them (not
