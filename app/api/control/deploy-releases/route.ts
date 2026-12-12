@@ -7,7 +7,7 @@
  *   POST { action: "set_lifecycle", process, lifecycle | null }          owners and admins
  *   POST { action: "create_release", process, version, sourceRef, sourceKind, notes? }   owners and admins
  *   POST { action: "deploy", process, version, environmentId }           anyone who may deploy (every gate still runs)
- *   POST { action: "answer_pause", runId, decision: continue|abort, note }  the pause's group, else owners and admins;
+ *   POST { action: "answer_pause", runId, decision: continue|abort, note, reachDigest? }  the pause's group, else owners and admins;
  *                                                                        never the person who started the run unless
  *                                                                        the step allows it
  * Docs: docs/product/deploy-processes.md (Releases and lifecycles).
@@ -19,6 +19,7 @@ import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
 import { prisma } from "@/lib/db";
 import { readLifecycle } from "@/lib/deployProcess/lifecycleKernel";
 import { suggestVersion } from "@/lib/deployProcess/releaseKernel";
+import { recordReachAfterDecision } from "@/lib/reach/reachStore";
 import { answerPause, createRelease, deployRelease, listLifecycles, listReleases, readRelease, saveLifecycle, setProcessLifecycle, waitingPauses, type DeployReleaseResult } from "@/lib/deployProcess/releaseStore";
 import { environmentFacts } from "@/lib/deployProcess/processStore";
 
@@ -109,7 +110,10 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       case "answer_pause": {
         const decision = body.decision === "abort" ? "abort" : body.decision === "continue" ? "continue" : null;
         if (!decision) return fail("decision_required", 400);
-        return deployOutcome(await answerPause({ organizationId: ctx.organizationId, userId: ctx.userId, runId: str(body.runId), decision, note: str(body.note), idempotencyKey }));
+        const answered = await answerPause({ organizationId: ctx.organizationId, userId: ctx.userId, runId: str(body.runId), decision, note: str(body.note), idempotencyKey });
+        // The answer is a decision on a release: keep what it touched, as the person saw it, beside it.
+        if (answered.ok) recordReachAfterDecision({ organizationId: ctx.organizationId, userId: ctx.userId, subject: { kind: "release_run", id: str(body.runId) }, decision: decision === "abort" ? "reject" : "approve", seenDigest: body.reachDigest });
+        return deployOutcome(answered);
       }
       default:
         return fail("action_unknown", 400);

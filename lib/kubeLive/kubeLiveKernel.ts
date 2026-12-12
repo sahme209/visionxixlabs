@@ -40,6 +40,7 @@ import { KUBE_DRIFT_LABEL, KUBE_HEALTH_LABEL, REVISION_LABEL, type KubeDrift, ty
 export { KUBE_DRIFT_LABEL, KUBE_HEALTH_LABEL, REVISION_LABEL };
 export type { KubeDrift, KubeHealth, RevisionState };
 
+import { parseAdmissionRecords, type AdmissionRecord } from "./admissionPolicy";
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => v !== null && typeof v === "object" && !Array.isArray(v);
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
@@ -74,6 +75,10 @@ export interface KubeAgentReport {
   truncated: boolean;
   /** Objects the agent could not read (permissions), by kind. */
   unreadable: string[];
+  /** The agent runs the admission guard and asks for its policy (gap 2). */
+  wantsAdmission: boolean;
+  /** What the admission guard decided since the last report. */
+  admissions: AdmissionRecord[];
 }
 
 const CLUSTER = /^[A-Za-z0-9]([A-Za-z0-9._-]{0,62})$/;
@@ -165,6 +170,8 @@ export function parseAgentReport(raw: unknown): Parsed {
     environment: text(raw.environment, 80),
     truncated: raw.truncated === true,
     unreadable: arr(raw.unreadable).filter((k): k is string => typeof k === "string" && k.length <= 60).slice(0, 30),
+    wantsAdmission: raw.admission === true,
+    admissions: parseAdmissionRecords(raw.admissions),
   } };
 }
 

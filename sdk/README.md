@@ -1617,6 +1617,8 @@ change.blocked                     change.halted               change.bypass_det
 change.watch_silent
 deployment.cancelled               deployment.retried          deployment.error_budget_burn
 deployment.watch_failing
+watch.check_down
+watch.check_recovered
 deployment.succeeded               deployment.failed
 certificate.expiring               certificate.expired         slo.budget_reset
 access.elevation_requested         access.elevation_activated  access.break_glass
@@ -1665,6 +1667,10 @@ budget, risk) all apply. V19 never promotes without that request.
 spending its error budget at least 14.4x too fast within two hours of it:
 `{ deploymentExecutionId, environmentId, environment, repositoryFullName,
 commitSha, services }`. Roll it back.
+
+`watch.check_down` fires when a V19 Watch check failed several runs in a row (two unless the workspace changed it), at any
+time, and `watch.check_recovered` when it passes again. Their data is `{ type: "watch.alert", id, state, service, environment,
+check, host, failure, statusCode, startedAt, resolvedAt, commitSha, summary, url, at }`; the host only, never the full address.
 
 `deployment.watch_failing` fires once per service and deployment when V19 Watch finds a new release failing
 inside its watch window: `{ deploymentExecutionId, environmentId, repositoryFullName, commitSha, serviceId,

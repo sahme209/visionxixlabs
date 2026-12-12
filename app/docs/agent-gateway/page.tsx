@@ -119,7 +119,18 @@ export default function AgentGatewayDocsPage() {
     <li><strong>Drift</strong>: V19 reads the manifests at the commit it approved for the cluster (the newest commit a V19 gate let through there, else the last successful V19 deploy to the environment the agent names) and compares each object field by field, only for the fields the manifest sets. Values the cluster fills in itself and sidecars added by admission webhooks don&apos;t count. Each object reads Matches what V19 approved, Differs (with the fields), No approved manifest (made by hand or by another tool) or Not checked, and approved objects missing from a watched namespace are listed. Argo CD Applications and Flux objects are compared by the revision they run: a revision no V19 gate let through reads Runs a revision V19 did not approve.</li>
    </ul>
    <p>It shows in cockpit Watch under Kubernetes. A quiet agent makes a cluster read as of its last report, never as current. V19 only reads plain manifests: when any manifest at the approved commit is a Helm template or could not be fetched, objects without a match are Not checked rather than called unapproved.</p>
-   <Callout title="Tested so far">The agent, the report and the comparison are covered by automated tests, but the agent has not yet run in a live cluster. Try it on a non-production cluster first. It only reads; it never changes the cluster.</Callout>
+   <Callout title="Tested so far">The agent, the report and the comparison are proven in a throwaway kind cluster in CI, not yet in a customer cluster. Try it on a non-production cluster first.</Callout>
+  </DocSection>
+  <DocSection id="kubernetes-admission" kicker="15" title="Refuse images V19 never approved: the admission guard">
+   <p>Gates stop a rollout that goes through Argo CD or Flagger. The admission guard also covers changes made around them, such as <code>kubectl set image</code> or a pipeline with cluster access. It is part of the agent chart and off until you turn it on.</p>
+   <ul className="list-disc space-y-2 pl-5">
+    <li><strong>Turn it on</strong>: <code>--set admission.enabled=true --set admission.namespaces={"{shop,payments}"}</code>. Start with <code>admission.mode=warn</code>, where kubectl shows a warning, then switch to <code>enforce</code>, which refuses with the reason. Never guard the agent&apos;s own namespace or kube-system.</li>
+    <li><strong>What gets in</strong>: images in a manifest V19 approved for that namespace (the same approved commits as drift), and images already running there. An update that brings no new image, such as scaling or a restart, is never checked, and neither are pods a controller creates or users listed in <code>admission.exemptUsers</code>.</li>
+    <li><strong>Not known</strong>: when V19&apos;s answer is missing, older than 15 minutes or based on an incomplete read, the guard says so. It allows the change with a warning, or refuses it with <code>admission.whenUnknown=deny</code>. It never treats not known as approved.</li>
+    <li><strong>If the agent is down</strong>: the API server lets changes through (failurePolicy Ignore), so the guard can never stop the cluster. Say so to anyone relying on it.</li>
+    <li><strong>Record</strong>: every refusal, warning and not-known decision reaches V19 with the next report and is in the audit log as <code>kubernetes_admission.*</code>, with who made the change.</li>
+   </ul>
+   <p>Images match by repository and tag, or by digest when the approved manifest names one. A tag can be moved to a different image; pin digests in your manifests if that matters to you. Proven in a throwaway kind cluster in CI, not a customer cluster.</p>
   </DocSection>
   <DocFooterNav />
  </>;

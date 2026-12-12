@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { CONNECTOR_CATALOG, CONNECTOR_CATEGORIES, connectorForRemoteUrl, findConnector, searchConnectors } from "../catalog";
-import { canManageConnectors, connectorPolicyKey, decideToolCall, defaultModeFor, readOnlyToolNames } from "../connectorPolicy";
+import { approvedAfterCheck, canManageConnectors, connectorPolicyKey, decideToolCall, defaultModeFor, readOnlyToolNames, toolRuleOf } from "../connectorPolicy";
 
 describe("connector catalog", () => {
   it("has unique ids, known categories and honest labels", () => {
@@ -64,5 +64,17 @@ describe("connector policy", () => {
     expect(decideToolCall({ mode: "blocked", tool: "list_issues", readOnlyTools: ro })).toBe("blocked");
     expect(canManageConnectors("admin")).toBe(true);
     expect(canManageConnectors("operator")).toBe(false);
+  });
+  it("a tool set to Ask waits for a person in every mode but Blocked", () => {
+    const ro = ["list_issues"], ask = ["list_issues"];
+    expect(decideToolCall({ mode: "allowed", tool: "list_issues", readOnlyTools: ro, askTools: ask })).toBe("needs_approval");
+    expect(decideToolCall({ mode: "reads", tool: "list_issues", readOnlyTools: ro, askTools: ask })).toBe("needs_approval");
+    expect(decideToolCall({ mode: "blocked", tool: "list_issues", readOnlyTools: ro, askTools: ask })).toBe("blocked");
+    expect(decideToolCall({ mode: "allowed", tool: "create_issue", readOnlyTools: ro, askTools: ask })).toBe("run");
+    expect(toolRuleOf({ allowedTools: ["a", "b"], askTools: ["b"] }, "a")).toBe("on");
+    expect(toolRuleOf({ allowedTools: ["a", "b"], askTools: ["b"] }, "b")).toBe("ask");
+    expect(toolRuleOf({ allowedTools: ["a"], askTools: [] }, "c")).toBe("off");
+    expect(approvedAfterCheck(null, ["a", "b"])).toEqual(["a", "b"]);
+    expect(approvedAfterCheck({ toolNames: ["a", "b"], allowedTools: ["a"] }, ["a", "b", "c"])).toEqual(["a", "c"]);
   });
 });
