@@ -194,6 +194,23 @@ will really create, change or destroy; it does not open modules or follow variab
 is said to be not checked. The most it says is "nothing unusual found". Kernel `lib/tfReview/tfReviewKernel.ts`,
 fetch `tfReviewRead.ts`, tests `lib/tfReview/__tests__`.
 
+## What is in it: commits and tickets (December 12)
+
+The code lane opens with one node, "N commits": the commits between the live commit and the commit under review
+(newest first, ten shown), who wrote them, and the ticket keys their messages name ("PAY-12", "V19-4", "#88";
+standards such as UTF-8 or SHA-256 are left out). It is what Octopus calls deployment changes and release notes,
+read at approval time from GitHub's or V19 Code's commit list. V19 takes the keys from the messages as written
+and does not open the tickets. Pure rules `lib/reach/commitList.ts`; recorded with the decision as `commits`
+("4 commits; tickets PAY-12") and in `reach.csv`.
+
+## A release waiting for a person (December 12)
+
+When a deploy-process release pauses at a manual intervention (cockpit Delivery → Deploy processes → Releases),
+the pause shows the same "What this touches" picture, subject kind `release_pause` (`?run=<id>`). It compares the
+release's commit with what ran in that environment before the run started, never with what the run's own
+earlier parts already deployed. Continue or Stop records the reach beside the answer (`ApprovalReach`
+`subjectKind` `release_pause`, decision approve or reject), with whether the person opened the picture.
+
 ## Terraform plan review (December 12)
 
 When CI sends the plan for the commit under review (`deploy/terraform/v19-plan/plan.sh`, `POST
@@ -274,8 +291,8 @@ Editing a migration that already exists is flagged too, because databases that r
 It is evidence for the approver, never a block.
 
 An empty lane says it found nothing on record ("No V19 secret is handed to it here"), never that nothing
-is affected. When the diff cannot be read the code lane says why (GitHub not connected, no live commit yet,
-V19 Code repositories not compared here yet). A flag is shown because it is live where the change lands;
+is affected. When the diff cannot be read the code lane says why (GitHub or V19 Code not connected, no live
+commit yet, too many commits on V19 Code). A flag is shown because it is live where the change lands;
 whether the change reads it is not known, and its close-up says so. Secret values are never read: names,
 versions and fingerprints only.
 
@@ -362,7 +379,12 @@ not a gap, the same rule as looks in the preview window.
 
 - Hosting, secrets, flags and runners are V19's own products. A workspace that deploys elsewhere sees those
   lanes empty with a reason; customers, code and history still come from approvals, environments and GitHub.
-- Merge approvals on V19 Code show everything except the code lane.
+- V19 Code (Forgejo) changes (December 12) get the full code lane: V19 Code's compare lists commits, not files,
+  so Reach reads up to 40 commits one by one (`lib/reach/reachForgejo.ts`, pure rules in `forgejoFiles.ts`:
+  first status wins, added-then-removed files dropped, merge commits left out) and gives every change review a
+  reader on the same server (`ReviewFileReader`). Past 40 commits it lists no files and says the pull request
+  does. SQL migrations get a line-by-line patch built from both commits for the Undo check (not a real diff:
+  an edited migration reads as edited, which is what the check needs).
 - The Kubernetes review reads plain manifests and Kustomize files as written; it does not render Helm charts or
   build Kustomize overlays, and says so for each template it skips.
 - The dependency review reads lockfiles as written: Go's indirect modules only as `go.mod` lists them (not

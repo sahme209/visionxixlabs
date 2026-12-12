@@ -26,10 +26,13 @@ import { readTerraformReview } from "@/lib/tfReview/tfReviewRead";
 import { judgeTfPlans } from "@/lib/tfPlan/tfPlanKernel";
 import { readTfPlans } from "@/lib/tfPlan/tfPlanStore";
 import { readDepReview } from "@/lib/depReview/depReviewRead";
+import { forgejoChangedFiles } from "./reachForgejo";
+import { summarizeCommits, type ReachCommits } from "./commitList";
+import type { ReviewFileReader } from "./reviewFiles";
 import { parseRepositoryFullName, resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
 import { flagChangeSentence, secretChangeSentence, type ReachData, type ReachSubjectKind } from "./reach";
 
-export type ReachSubjectRef = { kind: "approval"; id: string } | { kind: "gateway"; id: string };
+export type ReachSubjectRef = { kind: "approval"; id: string } | { kind: "gateway"; id: string } | { kind: "release_run"; id: string };
 
 const LABEL_KEYS = new Set(["tenant", "customer", "region", "ring"]);
 const HISTORY = 10;
@@ -56,7 +59,7 @@ function plainRepository(repository: string): string | null {
 }
 
 type ChangedFile = UndoInputFile & { previousPath: string | null };
-async function changedFiles(organizationId: string, repository: string, base: string, head: string): Promise<{ files: ChangedFile[]; token: string; owner: string; repo: string } | { note: string }> {
+async function changedFiles(organizationId: string, repository: string, base: string, head: string): Promise<{ files: ChangedFile[]; commits: ReachCommits | null; token: string; owner: string; repo: string } | { note: string }> {
   const ref = parseRepositoryFullName(repository);
   if (!ref) return { note: "Not a GitHub repository V19 can compare." };
   const token = await resolveTenantScopedToken(organizationId, ref).catch(() => ({ ok: false as const }));
@@ -67,18 +70,20 @@ async function changedFiles(organizationId: string, repository: string, base: st
       cache: "no-store", signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
     });
     if (!res.ok) return { note: res.status === 404 ? "GitHub could not compare the live commit with this one." : "GitHub did not answer the compare request." };
-    const body = await res.json() as { files?: Array<{ filename?: unknown; status?: unknown; patch?: unknown; previous_filename?: unknown }> };
+    const body = await res.json() as { files?: Array<{ filename?: unknown; status?: unknown; patch?: unknown; previous_filename?: unknown }>; total_commits?: unknown; commits?: Array<{ sha?: unknown; commit?: { message?: unknown; author?: { name?: unknown; date?: unknown } }; author?: { login?: unknown } | null }> };
     const files = (body.files ?? []).flatMap((f) => typeof f.filename === "string" && f.filename ? [{ path: f.filename, status: typeof f.status === "string" ? f.status : null, patch: typeof f.patch === "string" ? f.patch : null, previousPath: typeof f.previous_filename === "string" ? f.previous_filename : null }] : []);
-    return { files, token: token.token, owner: ref.owner, repo: ref.repo };
+    const listed = (body.commits ?? []).flatMap((c) => typeof c.sha === "string" && typeof c.commit?.message === "string" ? [{ sha: c.sha, message: c.commit.message, author: typeof c.author?.login === "string" ? c.author.login : typeof c.commit.author?.name === "string" ? c.commit.author.name : null, at: typeof c.commit.author?.date === "string" ? c.commit.author.date : null }] : []);
+    const commits = listed.length ? summarizeCommits(listed, typeof body.total_commits === "number" ? body.total_commits : listed.length) : null;
+    return { files, commits, token: token.token, owner: ref.owner, repo: ref.repo };
   } catch {
     return { note: "GitHub did not answer in time." };
   }
 }
 
-async function lastDeployedCommit(organizationId: string, environmentId: string, repository: string): Promise<string | null> {
+async function lastDeployedCommit(organizationId: string, environmentId: string, repository: string, before?: Date): Promise<string | null> {
   try {
     const row = await prisma.deploymentExecution.findFirst({
-      where: { organizationId, environmentId, repositoryFullName: { in: [repository, `github:${repository}`] }, status: "completed", conclusion: "success", sourceCommitSha: { not: null } },
+      where: { organizationId, environmentId, repositoryFullName: { in: [repository, `github:${repository}`, `forgejo:${repository}`] }, status: "completed", conclusion: "success", sourceCommitSha: { not: null }, ...(before ? { createdAt: { lt: before } } : {}) },
       orderBy: { createdAt: "desc" }, select: { sourceCommitSha: true },
     });
     return row?.sourceCommitSha && /^[0-9a-f]{40}$/i.test(row.sourceCommitSha) ? row.sourceCommitSha.toLowerCase() : null;
@@ -91,6 +96,8 @@ async function lastDeployedCommit(organizationId: string, environmentId: string,
 export async function readReach(organizationId: string, ref: ReachSubjectRef, now = new Date(), opts: { code?: boolean } = {}): Promise<ReachData | null> {
   let subject: ReachData["subject"]; let environmentId: string | null; let repository: string | null;
   let gatewayTarget: string | null = null;
+  /** For a paused release run: compare with what ran before the run, not with what its own parts deployed. */
+  let baseBefore: Date | null = null;
   // A governed change: which change, and the secret or flag it sets.
   let governed: { id: string; target: string; environmentId: string } | null = null;
   let secretChange: { name: string; changing: string } | null = null;
@@ -124,6 +131,16 @@ export async function readReach(organizationId: string, ref: ReachSubjectRef, no
       }
       subject = { kind: changeKind, id: row.id, repository: null, commit: null, target, summary, requestedAt: row.createdAt.toISOString() };
     }
+  } else if (ref.kind === "release_run") {
+    // A release paused for a person (a manual intervention): the release's commit, in the run's environment,
+    // compared with what ran there before the run started (its own earlier parts may already have deployed it).
+    const run = await prisma.deployReleaseRun.findFirst({ where: { id: ref.id, organizationId }, select: { id: true, releaseId: true, environmentId: true, createdAt: true } });
+    if (!run) return null;
+    const release = await prisma.deployRelease.findFirst({ where: { id: run.releaseId, organizationId }, select: { version: true, commitSha: true, repositoryFullName: true } });
+    if (!release) return null;
+    subject = { kind: "release_pause", id: run.id, repository: release.repositoryFullName, commit: release.commitSha, summary: `Release ${release.version}`, requestedAt: run.createdAt.toISOString() };
+    environmentId = run.environmentId; repository = plainRepository(release.repositoryFullName);
+    baseBefore = run.createdAt;
   } else {
     const row = await prisma.agentGatewayRequest.findFirst({ where: { id: ref.id, organizationId }, select: { id: true, environmentId: true, target: true, summary: true, createdAt: true } });
     if (!row) return null;
@@ -139,7 +156,9 @@ export async function readReach(organizationId: string, ref: ReachSubjectRef, no
   // Hosting targets: the repository's own in this environment; for an agent request, the one its target names, else all of them.
   const targets = environment ? await safe(prisma.hostingTarget.findMany({ where: { organizationId, environmentId: environment.id }, select: { id: true, repositoryFullName: true, serverId: true, appId: true, domains: true, instances: true, canarySteps: true }, take: 40 }), []) : [];
   const named = gatewayTarget ? targets.filter((t) => t.repositoryFullName === gatewayTarget) : [];
-  let mine = repository ? targets.filter((t) => t.repositoryFullName === repository) : named.length ? named : gatewayTarget !== null ? targets.slice(0, 8) : secretChange ? targets : [];
+  // V19 Code deploys record the repository as "owner/name", the same way GitHub ones do.
+  const forgejoName = !repository && subject.repository?.startsWith("forgejo:") ? subject.repository.slice("forgejo:".length) : null;
+  let mine = repository ? targets.filter((t) => t.repositoryFullName === repository) : forgejoName ? targets.filter((t) => t.repositoryFullName.toLowerCase() === forgejoName.toLowerCase()) : named.length ? named : gatewayTarget !== null ? targets.slice(0, 8) : secretChange ? targets : [];
   if (!repository && named.length === 1) repository = named[0].repositoryFullName;
   let apps = await safe(prisma.hostingApp.findMany({ where: { organizationId, id: { in: mine.map((t) => t.appId).filter((x): x is string => Boolean(x)) } }, select: { id: true, name: true, secretNames: true } }), []);
   // A secret change reaches the apps that receive that secret here, and only those.
@@ -196,23 +215,28 @@ export async function readReach(organizationId: string, ref: ReachSubjectRef, no
   if (subject.commit && opts.code !== false) {
     // What runs here now: the V19 Hosting app's live commit, else the last pipeline deploy V19 recorded as successful
     // (Kubernetes, ECS and other targets deployed through a workflow have no V19 Hosting app).
-    const base = appRows.find((a) => a.liveCommit)?.liveCommit ?? (repository && environment ? await lastDeployedCommit(organizationId, environment.id, repository) : null);
-    if (!repository) code = { state: "unavailable", base: null, files: 0, areas: [], rollback: null, note: subject.repository?.startsWith("forgejo:") ? "V19 Code changes are listed on the pull request, not here yet." : "Not a repository V19 can compare." };
+    // A V19 Code (Forgejo) repository is compared on V19 Code itself, with the same reviews.
+    const forgejo = forgejoName;
+    const compareName = repository ?? forgejo;
+    const base = (baseBefore ? null : appRows.find((a) => a.liveCommit)?.liveCommit) ?? (compareName && environment ? await lastDeployedCommit(organizationId, environment.id, compareName, baseBefore ?? undefined) : null);
+    if (!compareName) code = { state: "unavailable", base: null, files: 0, areas: [], rollback: null, note: "Not a repository V19 can compare." };
     else if (!base) code = { state: "unavailable", base: null, files: 0, areas: [], rollback: null, note: "Nothing from this repository runs here yet, so there is no live commit to compare with." };
     else if (base === subject.commit) code = { state: "read", base, files: 0, areas: [], rollback: "likely_clean", note: null };
     else {
-      const read = await changedFiles(organizationId, repository, base, subject.commit);
+      const read: { files: Array<UndoInputFile & { previousPath: string | null }>; commits: ReachCommits | null; token: string; owner: string; repo: string; readFile?: ReviewFileReader } | { note: string } = forgejo
+        ? await forgejoChangedFiles(organizationId, forgejo, base, subject.commit).then((r) => "files" in r ? { ...r, token: "", owner: "", repo: "" } : r)
+        : await changedFiles(organizationId, compareName, base, subject.commit);
       if ("files" in read) {
         const p = previewImpact(read.files.map((f) => f.path));
         const undo = checkUndo({ files: read.files, base });
         // Kubernetes, dependency and workflow change reviews run side by side; each fails on its own.
-        const reviewInput = { token: read.token, owner: read.owner, repo: read.repo, base, head: subject.commit, files: read.files, tags: environment?.tags ?? [] };
-        const renders = { base: await readRenders(organizationId, repository, base), head: await readRenders(organizationId, repository, subject.commit) };
+        const reviewInput = { token: read.token, owner: read.owner, repo: read.repo, base, head: subject.commit, files: read.files, tags: environment?.tags ?? [], ...(read.readFile ? { readFile: read.readFile } : {}) };
+        const renders = { base: await readRenders(organizationId, compareName, base), head: await readRenders(organizationId, compareName, subject.commit) };
         // A review that throws is named in the picture, so its missing node is never read as "nothing found".
         const reviewsFailed: string[] = [];
         const guarded = <T,>(name: string, run: Promise<T | null>): Promise<T | null> => run.catch(() => { reviewsFailed.push(name); return null; });
         const [kube, deps, workflows, dockerfiles, terraform] = await Promise.all([guarded("Kubernetes review", readKubeReview({ ...reviewInput, renders })), guarded("dependency review", readDepReview(reviewInput)), guarded("workflow review", readWorkflowReview(reviewInput)), guarded("Dockerfile review", readDockerfileReview(reviewInput)), guarded("Terraform review", readTerraformReview(reviewInput))]);
-        code = { state: "read", base, files: p.files, areas: p.areas, rollback: p.rollback, note: null, ...(undo ? { undo } : {}), ...(kube ? { kube } : {}), ...(deps ? { deps } : {}), ...(workflows ? { workflows } : {}), ...(dockerfiles ? { dockerfiles } : {}), ...(terraform ? { terraform } : {}), ...(reviewsFailed.length ? { reviewsFailed } : {}) };
+        code = { state: "read", base, files: p.files, areas: p.areas, rollback: p.rollback, note: null, ...(read.commits ? { commits: read.commits } : {}), ...(undo ? { undo } : {}), ...(kube ? { kube } : {}), ...(deps ? { deps } : {}), ...(workflows ? { workflows } : {}), ...(dockerfiles ? { dockerfiles } : {}), ...(terraform ? { terraform } : {}), ...(reviewsFailed.length ? { reviewsFailed } : {}) };
       }
       else code = { state: "unavailable", base, files: 0, areas: [], rollback: null, note: read.note };
     }

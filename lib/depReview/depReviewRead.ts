@@ -6,6 +6,7 @@ import "server-only";
  * as unreadable so the review says "not checked" instead of guessing. Lockfiles V19 does not read are not fetched.
  */
 import { DEP_MAX_BYTES, DEP_MAX_FILES, depCandidates, depEcosystem, reviewDependencies, type DepInputFile, type DepReviewReport } from "./depReviewKernel";
+import type { ReviewFileReader } from "@/lib/reach/reviewFiles";
 
 export interface DepChangedFile { path: string; status?: string | null; previousPath?: string | null }
 
@@ -30,14 +31,15 @@ async function fileAt(token: string, owner: string, repo: string, path: string, 
 }
 
 /** Null when the change touches no lockfile. */
-export async function readDepReview(input: { token: string; owner: string; repo: string; base: string; head: string; files: readonly DepChangedFile[]; tags: readonly string[] }): Promise<DepReviewReport | null> {
+export async function readDepReview(input: { token: string; owner: string; repo: string; base: string; head: string; files: readonly DepChangedFile[]; tags: readonly string[]; readFile?: ReviewFileReader }): Promise<DepReviewReport | null> {
+  const at = (path: string, ref: string) => input.readFile ? input.readFile(path, ref, DEP_MAX_BYTES) : fileAt(input.token, input.owner, input.repo, path, ref);
   const candidates = depCandidates(input.files);
   if (!candidates.length) return null;
   const readable = candidates.filter((f) => depEcosystem(f.path) !== null);
   const fetched: DepInputFile[] = await Promise.all(readable.slice(0, DEP_MAX_FILES).map(async (f): Promise<DepInputFile> => {
     const [before, after] = await Promise.all([
-      f.status === "added" ? Promise.resolve({ text: null }) : fileAt(input.token, input.owner, input.repo, f.previousPath ?? f.path, input.base),
-      f.status === "removed" ? Promise.resolve({ text: null }) : fileAt(input.token, input.owner, input.repo, f.path, input.head),
+      f.status === "added" ? Promise.resolve({ text: null }) : at(f.previousPath ?? f.path, input.base),
+      f.status === "removed" ? Promise.resolve({ text: null }) : at(f.path, input.head),
     ]);
     if ("error" in before) return { path: f.path, before: null, after: null, unreadable: before.error };
     if ("error" in after) return { path: f.path, before: null, after: null, unreadable: after.error };

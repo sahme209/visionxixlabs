@@ -13,6 +13,7 @@
  * Pure layout: no I/O and no clock. Drawn by reachRender.ts; ReachData is declared here so the desktop
  * app imports no server code. Each node and bead opens a close-up (rhCloseUp).
  */
+import { commitsSentence, type ReachCommits } from "./commitList";
 import { buildCloseUp, closeUpMoment, type CloseUp, type CloseUpFact, type CloseUpStepInput, type CloseUpTone } from "../closeUp/closeUp";
 import { UNDO_KIND_LABEL, UNDO_VERDICT_LABEL, type UndoReport } from "../undoCheck/undoKernel";
 import { KUBE_RULES, KUBE_VERDICT_LABEL, type KubeReviewReport } from "../kubeReview/kubeReviewRules";
@@ -24,7 +25,7 @@ import { TF_ACTION_WORD, TF_PLAN_NODE_LABEL, TF_PLAN_RULES, TF_PLAN_VERDICT_LABE
 
 export type ReachSource = "recorded" | "label" | "inferred" | "read";
 /** secret_change / flag_change / change: a governed change V19 applies itself (no commit, no diff). */
-export type ReachSubjectKind = "deploy" | "merge" | "bypass" | "agent_request" | "secret_change" | "flag_change" | "change";
+export type ReachSubjectKind = "deploy" | "merge" | "bypass" | "agent_request" | "secret_change" | "flag_change" | "change" | "release_pause";
 export const CHANGE_KINDS: ReadonlySet<ReachSubjectKind> = new Set<ReachSubjectKind>(["secret_change", "flag_change", "change"]);
 
 export interface ReachData {
@@ -70,6 +71,8 @@ export interface ReachData {
     terraform?: TfReviewReport;
     /** Terraform plan review: what Terraform or OpenTofu itself says it will do, from the plan CI sent for this commit. Absent when CI sent none. */
     tfPlan?: TfPlanReport;
+    /** The commits in the change, their authors and the ticket keys their messages name. Absent when the server did not list them. */
+    commits?: ReachCommits;
     /** Reviews V19 tried to run and could not ("Dockerfile review"); said plainly so a missing node is never read as "nothing found". */
     reviewsFailed?: string[];
   };
@@ -129,7 +132,7 @@ const OUTCOME_WORD: Record<ReachData["history"][number]["outcome"], string> = {
   clean: "went out cleanly", incident: "had an incident", rolled_back: "was rolled back", failed: "failed to go out", health_failed: "failed its health check", running: "is going out now", unknown: "outcome not recorded",
 };
 const BAD = new Set(["incident", "rolled_back", "failed", "health_failed"]);
-const SUBJECT_WORD: Record<ReachSubjectKind, string> = { deploy: "Deploy", merge: "Merge", bypass: "Emergency bypass", agent_request: "Agent request", secret_change: "Secret change", flag_change: "Flag change", change: "Governed change" };
+const SUBJECT_WORD: Record<ReachSubjectKind, string> = { deploy: "Deploy", merge: "Merge", bypass: "Emergency bypass", agent_request: "Agent request", secret_change: "Secret change", flag_change: "Flag change", change: "Governed change", release_pause: "Release waiting for a person" };
 /** What one entry of the history row is: a release of code, or an earlier change to the same target. */
 const thing = (data: Pick<ReachData, "subject">) => (CHANGE_KINDS.has(data.subject.kind) ? "change" : "release");
 
@@ -202,7 +205,7 @@ function laneItems(data: ReachData, lane: RhLane): LaneItem[] {
         facts: [r.detail ? { label: "Detail", value: r.detail } : null, { label: "Source", value: r.kind === "tests" ? "Recorded by V19 Runner" : "Recorded by V19 Hosting" }],
       },
     }));
-    case "code": return [...(data.code.tfPlan ? [tfPlanItem(data, data.code.tfPlan)] : []), ...(data.code.state === "read" ? [...(data.code.kube ? [kubeItem(data, data.code.kube)] : []), ...(data.code.deps ? [depsItem(data, data.code.deps)] : []), ...(data.code.workflows ? [workflowsItem(data, data.code.workflows)] : []), ...(data.code.dockerfiles ? [dockerfilesItem(data, data.code.dockerfiles)] : []), ...(data.code.terraform ? [terraformItem(data, data.code.terraform)] : []), ...(data.code.undo ? [undoItem(data, data.code.undo)] : []), ...data.code.areas.filter((a) => a.area !== "tests" && a.area !== "docs" && !(a.area === "dependencies" && data.code.deps && data.code.deps.verdict !== "not_checked") && !(a.area === "ci_cd" && workflowsCover(data.code.workflows, a.files))).map((a): LaneItem => ({
+    case "code": return [...(data.code.state === "read" && data.code.commits?.total ? [commitsItem(data, data.code.commits)] : []), ...(data.code.tfPlan ? [tfPlanItem(data, data.code.tfPlan)] : []), ...(data.code.state === "read" ? [...(data.code.kube ? [kubeItem(data, data.code.kube)] : []), ...(data.code.deps ? [depsItem(data, data.code.deps)] : []), ...(data.code.workflows ? [workflowsItem(data, data.code.workflows)] : []), ...(data.code.dockerfiles ? [dockerfilesItem(data, data.code.dockerfiles)] : []), ...(data.code.terraform ? [terraformItem(data, data.code.terraform)] : []), ...(data.code.undo ? [undoItem(data, data.code.undo)] : []), ...data.code.areas.filter((a) => a.area !== "tests" && a.area !== "docs" && !(a.area === "dependencies" && data.code.deps && data.code.deps.verdict !== "not_checked") && !(a.area === "ci_cd" && workflowsCover(data.code.workflows, a.files))).map((a): LaneItem => ({
       id: `code:${a.area}`, label: AREA_WORD[a.area] ?? a.area, source: "inferred", tone: SENSITIVE_AREAS.has(a.area) ? "wait" : "none",
       detail: {
         title: AREA_WORD[a.area] ?? a.area, kicker: "Code, inferred", tone: SENSITIVE_AREAS.has(a.area) ? "wait" : "none", steps: [],
@@ -214,6 +217,24 @@ function laneItems(data: ReachData, lane: RhLane): LaneItem[] {
       },
     }))] : [])];
   }
+}
+
+/** What is in the change: its commits (newest first), who wrote them and the tickets their messages name. */
+function commitsItem(data: ReachData, c: ReachCommits): LaneItem {
+  const steps: CloseUpStepInput[] = c.shown.map((x) => ({ at: x.at, label: x.title || x.sha.slice(0, 7), note: `${x.sha.slice(0, 7)}${x.author ? ` by ${x.author}` : ""}` }));
+  if (c.total > c.shown.length) steps.push({ at: null, label: `${c.total - c.shown.length} more not shown` });
+  return {
+    id: "code:commits", label: `${c.total} ${c.total === 1 ? "commit" : "commits"}`, source: "read", tone: "none",
+    detail: {
+      title: "What is in it", kicker: "Commits since the live commit", tone: "none", steps,
+      facts: [
+        { label: "In short", value: commitsSentence(c) },
+        { label: "Compared", value: `${short(data.code.base)} → ${short(data.subject.commit)}`, mono: true },
+        c.tickets.length ? { label: "Tickets named", value: c.tickets.join(", ") } : null,
+        { label: "How V19 knows", value: "From the commit list between the two commits. Ticket keys are taken from the commit messages as written; V19 did not open the tickets." },
+      ],
+    },
+  };
 }
 
 const REVIEW_WORD: Record<string, string> = { stop: "policy says stop", look: "worth a look", routine: "nothing unusual found", not_checked: "not checked" };
