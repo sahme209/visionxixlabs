@@ -9,8 +9,8 @@ import { MAX_RELEASE_SECRETS, normalizeSecretName, pickSecrets, secretContext, v
 import { fingerprintSecretValue } from "@/lib/security/credentialVault";
 import { decryptSecretValue, encryptSecretValue } from "@/lib/security/customerKeyServer";
 import {
-  SECRET_ROLLBACK_DAYS, SECRET_SUBMITTER, SECRET_USE_LOOKBACK_DAYS, checkReason, checkRotateEveryDays, consumersOf, describeSecretChange,
-  governingEnvironment, reminderDue, rotationComplete, rotationState, secretChangeContent, secretFingerprintContext, secretPendingContext,
+  SECRET_ROLLBACK_DAYS, SECRET_SUBMITTER, SECRET_USE_LOOKBACK_DAYS, checkLeakNote, checkReason, checkRotateEveryDays, consumersOf, describeSecretChange,
+  governingEnvironment, leakStatus, reminderDue, rotationComplete, rotationState, secretChangeContent, secretFingerprintContext, secretPendingContext,
   secretTarget, secretsEnabled, unusedDays, valuesReusedAcrossTiers,
   type ConsumerKind, type ConsumerState, type SecretAction,
 } from "./secretsKernel";
@@ -57,7 +57,7 @@ export async function readSecrets(ctx: SecretsCaller, now = new Date()): Promise
   const organizationId = ctx.organizationId;
   try {
     const [rows, envs, versions, requests, uses] = await Promise.all([
-      prisma.releaseSecret.findMany({ where: { organizationId }, orderBy: [{ name: "asc" }, { environmentId: "asc" }], take: MAX_RELEASE_SECRETS, select: { id: true, name: true, environmentId: true, version: true, fingerprint: true, description: true, createdAt: true, updatedAt: true, lastReadAt: true, rotatedAt: true, rotateEveryDays: true } }),
+      prisma.releaseSecret.findMany({ where: { organizationId }, orderBy: [{ name: "asc" }, { environmentId: "asc" }], take: MAX_RELEASE_SECRETS, select: { id: true, name: true, environmentId: true, version: true, fingerprint: true, description: true, createdAt: true, updatedAt: true, lastReadAt: true, rotatedAt: true, rotateEveryDays: true , leakedVersion: true, leakedAt: true, leakedNote: true } }),
       environmentsOf(organizationId),
       prisma.secretVersion.findMany({ where: { organizationId }, orderBy: { version: "desc" }, take: 2000, select: { name: true, environmentId: true, version: true, fingerprint: true, source: true, changeId: true, createdAt: true, retiredAt: true, ciphertext: true } }),
       prisma.secretChangeRequest.findMany({ where: { organizationId }, orderBy: { createdAt: "desc" }, take: 100 }),
@@ -71,13 +71,15 @@ export async function readSecrets(ctx: SecretsCaller, now = new Date()): Promise
       const consumers = consumersOf(uses.filter((u) => u.name === r.name && u.environmentId === r.environmentId), r.version, now);
       const pending = requests.find((q) => q.name === r.name && q.environmentId === r.environmentId && q.status === "awaiting_approval");
       const rotation = rotationState(r, now);
+      const leak = leakStatus(r, consumers);
       return {
         id: r.id, name: r.name, reference: `secret://v19/${r.name}`, environmentId: r.environmentId, scope: scopeLabel(r.environmentId, envs), tier: r.environmentId ? tierOf(r.environmentId) : null,
         description: r.description, version: r.version, fingerprint: r.fingerprint, updatedAt: (r.rotatedAt ?? r.updatedAt).toISOString(), lastReadAt: r.lastReadAt?.toISOString() ?? null,
         rotateEveryDays: r.rotateEveryDays, rotation: { status: rotation.status, dueAt: rotation.dueAt?.toISOString() ?? null, daysLeft: rotation.daysLeft },
-        versions: mine.slice(0, 20).map((v) => ({ version: v.version, fingerprint: v.fingerprint, source: v.source, changeId: v.changeId, createdAt: v.createdAt.toISOString(), retiredAt: v.retiredAt?.toISOString() ?? null, restorable: v.version !== r.version && !!v.ciphertext, current: v.version === r.version })),
+        versions: mine.slice(0, 20).map((v) => ({ version: v.version, fingerprint: v.fingerprint, source: v.source, changeId: v.changeId, createdAt: v.createdAt.toISOString(), retiredAt: v.retiredAt?.toISOString() ?? null, restorable: v.version !== r.version && !!v.ciphertext && !(r.leakedVersion != null && v.version <= r.leakedVersion), current: v.version === r.version, ...(r.leakedVersion != null && v.version <= r.leakedVersion ? { leaked: true } : {}) })),
         consumers: consumers.slice(0, 20).map(consumerView), rotationComplete: rotationComplete(consumers),
         pending: pending ? requestView(pending, envs) : null, reusedInNonProduction: reused.has(r.name) && tierOf(r.environmentId) === "prod",
+        leak: leak && r.leakedVersion != null ? { version: r.leakedVersion, at: (r.leakedAt ?? r.updatedAt).toISOString(), note: r.leakedNote, status: leak.status, exposedWorkloads: leak.exposedWorkloads } : null,
         unusedDays: unusedDays({ createdAt: r.createdAt, lastReadAt: r.lastReadAt, recentConsumers: consumers.length }, now),
       };
     });
@@ -125,7 +127,7 @@ export async function requestSecretChange(ctx: SecretsCaller, input: SecretChang
   try {
     const envs = await environmentsOf(ctx.organizationId);
     if (environmentId && !envs.some((e) => e.id === environmentId)) return fail(404, "environment_not_found");
-    const existing = await prisma.releaseSecret.findFirst({ where: { organizationId: ctx.organizationId, name, environmentId }, select: { id: true, version: true, fingerprint: true } });
+    const existing = await prisma.releaseSecret.findFirst({ where: { organizationId: ctx.organizationId, name, environmentId }, select: { id: true, version: true, fingerprint: true, leakedVersion: true } });
     if (action !== "set" && !existing) return fail(404, "secret_not_found");
     if (!existing && await prisma.releaseSecret.count({ where: { organizationId: ctx.organizationId } }) >= MAX_RELEASE_SECRETS) return fail(409, "limit");
     let fingerprint = "";
@@ -135,6 +137,7 @@ export async function requestSecretChange(ctx: SecretsCaller, input: SecretChang
     } else if (action === "rollback") {
       const target = await prisma.secretVersion.findFirst({ where: { organizationId: ctx.organizationId, name, environmentId, version: rollbackToVersion! }, select: { fingerprint: true, ciphertext: true } });
       if (!target) return fail(404, "version_not_found");
+      if (existing!.leakedVersion != null && rollbackToVersion! <= existing!.leakedVersion) return fail(409, "version_leaked", "That version was marked as leaked, so it can't be restored. Set a new value instead.");
       if (!target.ciphertext) return fail(409, "version_purged", `Earlier values are kept for ${SECRET_ROLLBACK_DAYS} days after they're replaced.`);
       if (rollbackToVersion === existing!.version) return fail(409, "value_unchanged", "That is already the current version.");
       fingerprint = target.fingerprint;
@@ -309,6 +312,34 @@ export async function setSecretPolicy(ctx: SecretsCaller, input: { id: unknown; 
     await prisma.releaseSecret.update({ where: { id: row.id }, data: { rotateEveryDays: days.value, ...(description !== undefined ? { description } : {}) } });
     await audit(ctx.organizationId, "secret.policy_set", row.name, `Secret ${row.name}: ${days.value ? `rotate every ${days.value} days` : "no rotation reminder"}${description !== undefined ? "; description updated" : ""}`, ctx.userId, { secretId: row.id, rotateEveryDays: days.value });
     return { ok: true, value: { id: row.id } };
+  } catch {
+    return fail(503, "secrets_unavailable");
+  }
+}
+
+/**
+ * Mark the current value as leaked (or take the mark back). The mark changes no value, so it needs no approval and
+ * takes effect at once: the secret leads Needs you until a new value is set and no workload still runs an exposed
+ * version, and exposed versions can't be restored. V19 does not revoke anything at the credential's provider.
+ */
+export async function markSecretLeaked(ctx: SecretsCaller, input: { id: unknown; note?: unknown; clear?: unknown }, now = new Date()): Promise<SecretsResult<{ id: string; leakedVersion: number | null }>> {
+  if (!ctx.canManage) return fail(403, "workspace_admin_required");
+  if (typeof input.id !== "string" || !/^[a-z0-9]{1,40}$/.test(input.id)) return fail(422, "secret_id_required");
+  const clear = input.clear === true;
+  const note = clear ? null : checkLeakNote(input.note);
+  if (note && !note.ok) return fail(422, note.error);
+  try {
+    const row = await prisma.releaseSecret.findFirst({ where: { id: input.id, organizationId: ctx.organizationId }, select: { id: true, name: true, version: true, leakedVersion: true } });
+    if (!row) return fail(404, "secret_not_found");
+    if (clear) {
+      if (row.leakedVersion == null) return fail(409, "not_marked_leaked");
+      await prisma.releaseSecret.update({ where: { id: row.id }, data: { leakedVersion: null, leakedAt: null, leakedByUserId: null, leakedNote: "" } });
+      await audit(ctx.organizationId, "secret.leak_cleared", row.name, `Secret ${row.name}: leak mark on versions up to ${row.leakedVersion} taken back`, ctx.userId, { secretId: row.id, leakedVersion: row.leakedVersion });
+      return { ok: true, value: { id: row.id, leakedVersion: null } };
+    }
+    await prisma.releaseSecret.update({ where: { id: row.id }, data: { leakedVersion: row.version, leakedAt: now, leakedByUserId: ctx.userId, leakedNote: note && note.ok ? note.value : "" } });
+    await audit(ctx.organizationId, "secret.marked_leaked", row.name, `Secret ${row.name}: versions up to ${row.version} marked as leaked`, ctx.userId, { secretId: row.id, leakedVersion: row.version, note: note && note.ok ? note.value : "" });
+    return { ok: true, value: { id: row.id, leakedVersion: row.version } };
   } catch {
     return fail(503, "secrets_unavailable");
   }

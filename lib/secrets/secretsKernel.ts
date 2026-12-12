@@ -163,3 +163,22 @@ export function unusedDays(input: { createdAt: Date; lastReadAt: Date | null; re
   const days = Math.floor((now.getTime() - since.getTime()) / 86_400_000);
   return days >= SECRET_USE_LOOKBACK_DAYS ? days : null;
 }
+
+/**
+ * A leak mark says: every version up to `leakedVersion` is exposed. The leak is "live" while the current value is
+ * one of them, "running" while a workload seen in the look-back window still holds one, and "contained" once the
+ * value was replaced and nothing seen still runs an exposed version. V19 can't revoke the credential at its
+ * provider: contained means V19's workloads moved on, not that the old value stopped working.
+ */
+export type LeakStatus = "live" | "running" | "contained";
+export function leakStatus(input: { version: number; leakedVersion: number | null }, consumers: ReadonlyArray<{ version: number }>): { status: LeakStatus; exposedWorkloads: number } | null {
+  if (input.leakedVersion == null) return null;
+  const exposedWorkloads = consumers.filter((c) => c.version <= input.leakedVersion!).length;
+  if (input.version <= input.leakedVersion) return { status: "live", exposedWorkloads };
+  return { status: exposedWorkloads > 0 ? "running" : "contained", exposedWorkloads };
+}
+
+export function checkLeakNote(raw: unknown): { ok: true; value: string } | { ok: false; error: "leak_note_required" } {
+  const value = typeof raw === "string" ? raw.trim().slice(0, 300) : "";
+  return value.length >= 10 ? { ok: true, value } : { ok: false, error: "leak_note_required" };
+}
