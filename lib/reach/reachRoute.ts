@@ -2,7 +2,7 @@ import "server-only";
 /**
  * The answer both Reach routes give (/api/desktop/reach and /api/control/reach), once the caller is known
  * to be a member of the workspace:
- * - `?approval=<id>` or `?gateway=<id>`: the full picture and the reach recorded on its decisions.
+ * - `?approval=<id>`, `?gateway=<id>` or `?run=<id>` (a release paused for a person): the full picture and the reach recorded on its decisions.
  * - the same with `&glance=1`: the approval row's one line (lib/reach/reach.ts reachGlance), read without
  *   the GitHub compare so a list of approvals stays quick. Never used as "the picture you saw".
  * - `?records=<id>,<id>`: only the reach recorded on these decided requests (up to 50), with who decided.
@@ -45,8 +45,8 @@ export async function answerReach(organizationId: string, params: URLSearchParam
     try { return { status: 200, body: { ok: true, data: { glances: await readGlances(organizationId, ids) } } }; }
     catch { return { status: 503, body: { ok: false, error: "reach_unavailable" } }; }
   }
-  const approval = params.get("approval"); const gateway = params.get("gateway");
-  const ref = approval && ID.test(approval) ? { kind: "approval" as const, id: approval } : gateway && ID.test(gateway) ? { kind: "gateway" as const, id: gateway } : null;
+  const approval = params.get("approval"); const gateway = params.get("gateway"); const run = params.get("run");
+  const ref = approval && ID.test(approval) ? { kind: "approval" as const, id: approval } : gateway && ID.test(gateway) ? { kind: "gateway" as const, id: gateway } : run && ID.test(run) ? { kind: "release_run" as const, id: run } : null;
   if (!ref) return { status: 400, body: { ok: false, error: "invalid_subject" } };
   try {
     const glance = params.get("glance") === "1";

@@ -187,3 +187,8 @@ Answering manual interventions from the desktop Needs you (they are cockpit-only
 decisions, target roles on runner rollouts, structured YAML/XML substitution (tokens work in those files today),
 tenant-scoped variables and tenants, and processes kept in Git. Never claim a process has run on a real target
 until one has.
+
+
+## Pauses show what the release touches (December 12)
+
+A run waiting at a manual intervention shows Reach for that release in that environment: the apps, secrets and flags it reaches, the commits and tickets since what ran before the run, the change reviews and the last times there. Continue or Stop records that picture beside the answer. See `docs/product/reach.md`.
