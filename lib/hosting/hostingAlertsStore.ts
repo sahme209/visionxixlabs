@@ -16,6 +16,7 @@ import {
 } from "@/lib/hosting/hostingAlerts";
 import { resendSendOptions } from "@/lib/email/resendSend";
 import { jobsOf } from "@/lib/hosting/hostingOps";
+import { diskLevel, diskLowSummary, diskOkSummary, type ServerStorage } from "@/lib/hosting/hostingStorage";
 
 const MAX_EMAILS = 20;
 const SEND_TIMEOUT_MS = 5000;
@@ -123,7 +124,7 @@ async function scopeFor(organizationId: string, serverId: string, slot: string):
   return { organizationId, appId: app.id, appName: app.name, targetId: target.id, slot, environmentName: env?.name ?? "An environment", settings };
 }
 
-const appUrl = (appId: string, rolloutId?: string, kind?: AlertKind) => `${origin()}/control/hosting/apps/${appId}?${rolloutId ? `tab=deployments&rollout=${encodeURIComponent(rolloutId)}` : kind === "new_error" ? "tab=logs&logs=errors" : kind === "usage_limit" ? "tab=usage" : kind === "job_failed" || kind === "job_missed" ? "tab=jobs" : "tab=observability"}`;
+const appUrl = (appId: string, rolloutId?: string, kind?: AlertKind) => `${origin()}/control/hosting/apps/${appId}?${rolloutId ? `tab=deployments&rollout=${encodeURIComponent(rolloutId)}` : kind === "new_error" ? "tab=logs&logs=errors" : kind === "usage_limit" ? "tab=usage" : kind === "job_failed" || kind === "job_missed" ? "tab=jobs" : kind === "disk_low" ? "tab=settings" : "tab=observability"}`;
 
 async function announce(scope: Scope, alert: { id: string; kind: AlertKind; startedAt: Date }, state: AlertState, summary: string, rolloutId?: string) {
   const message = renderAlert({ id: alert.id, kind: alert.kind, state, appName: scope.appName, environmentName: scope.environmentName, summary, url: appUrl(scope.appId, rolloutId, alert.kind), at: new Date() });
@@ -174,6 +175,39 @@ export async function alertOnTraffic(organizationId: string, serverId: string, s
       for (const r of result.resolve) await resolve(scope, r.kind, r.summary, now);
     } catch { /* best-effort */ }
   }
+}
+
+/**
+ * After a server sent its disk use: "Disk space is running low" fires once per app with an environment on that
+ * server (on its first environment there that the app's alerts watch), when the disk is 90% full or has under 2 GB free, and resolves under 85%
+ * with 3 GB free (hostingStorage.ts). It names what uses the space and never deletes anything.
+ */
+export async function alertOnServerDisk(organizationId: string, server: { id: string; name: string }, disk: { usedMb: number; totalMb: number }, storage: ServerStorage | null, now = new Date()): Promise<void> {
+  try {
+    const level = diskLevel(disk.usedMb, disk.totalMb);
+    if (!level || level === "between") return;
+    const targets = await prisma.hostingTarget.findMany({ where: { organizationId, serverId: server.id, appId: { not: null } }, orderBy: { createdAt: "asc" }, select: { slot: true, appId: true } });
+    const slotsByApp = new Map<string, string[]>();
+    for (const t of targets) if (t.appId) slotsByApp.set(t.appId, [...(slotsByApp.get(t.appId) ?? []), t.slot]);
+    if (level === "ok") {
+      const open = await prisma.hostingAlert.findMany({ where: { organizationId, kind: "disk_low", state: "firing", slot: { in: targets.map((t) => t.slot) } }, select: { slot: true } });
+      for (const o of open) {
+        const scope = await scopeFor(organizationId, server.id, o.slot);
+        if (scope) await resolve(scope, "disk_low", diskOkSummary(server.name, disk.usedMb, disk.totalMb), now);
+      }
+      return;
+    }
+    // One alert per app: on its first environment on this server that the app's alerts watch.
+    for (const slots of slotsByApp.values()) {
+      for (const slot of slots) {
+        const scope = await scopeFor(organizationId, server.id, slot);
+        if (!scope) continue;
+        const already = await prisma.hostingAlert.findFirst({ where: { appId: scope.appId, kind: "disk_low", state: "firing", slot: { in: slots } }, select: { id: true } });
+        if (!already && ruleEnabled(scope.settings.rules, "disk_low")) await fire(scope, "disk_low", diskLowSummary(server.name, disk.usedMb, disk.totalMb, storage), now);
+        break;
+      }
+    }
+  } catch { /* best-effort */ }
 }
 
 /** A runtime event from the agent (crash, out of memory). */

@@ -30,6 +30,7 @@ export function SecretsPanel() {
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [leak, setLeak] = useState<{ id: string; note: string } | null>(null);
   const [policy, setPolicy] = useState<{ id: string; days: string; description: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [loadedAt, setLoadedAt] = useState<number | null>(null);
@@ -54,7 +55,7 @@ export function SecretsPanel() {
     if (!r.ok) { setError(r.detail ?? secretsErrorText(r.error)); return; }
     setError(undefined);
     const status = r.data?.status;
-    setNotice(status === "applied" ? "Applied. Workloads receive the new version on their next deploy or run." : status === "awaiting_approval" ? "Sent for approval. It applies by itself once approved; it's listed under Changes and in Needs you for approvers." : status === "blocked" ? `Refused: ${blockedText(r.data?.blockedReason, r.data?.blockedDetail)}. Nothing changed.` : "Saved.");
+    setNotice(status === "applied" ? "Applied. Workloads receive the new version on their next deploy or run." : status === "awaiting_approval" ? "Sent for approval. It applies by itself once approved; it's listed under Changes and in Needs you for approvers." : status === "blocked" ? `Refused: ${blockedText(r.data?.blockedReason, r.data?.blockedDetail)}. Nothing changed.` : body.action === "leak" ? (body.clear ? "Leak mark taken back." : "Marked as leaked. Set a new value next.") : "Saved.");
     after?.();
     await load();
   }
@@ -72,6 +73,7 @@ export function SecretsPanel() {
   const governs = draft ? (draft.environmentId ? draftEnv : data.environments.find((e) => e.tier === "prod") ?? data.environments[0]) : null;
   const startDraft = (mode: Draft["mode"], s: { name: string; environmentId: string }, anchor: string, rollbackToVersion: number | null = null) => {
     setPolicy(null);
+    setLeak(null);
     setDraft({ mode, name: s.name, environmentId: s.environmentId, value: "", rollbackToVersion, reason: "", anchor });
   };
   const noticeHere = (anchor: string) => notice && noticeAt === anchor ? <p role="status" className="mt-2 text-sm text-zinc-200">{notice}</p> : null;
@@ -167,9 +169,9 @@ export function SecretsPanel() {
                   {rail.map((stop, n) => (
                     <li key={stop.version} className="flex items-start gap-2">
                       {n > 0 && <span aria-hidden="true" className="mt-3 hidden h-px w-6 bg-white/15 sm:block" />}
-                      <div className={`min-w-0 flex-1 break-words rounded-[6px] border px-2.5 py-1.5 sm:min-w-28 sm:max-w-64 sm:flex-none ${stop.current ? "border-emerald-400/40 bg-emerald-400/[0.06]" : "border-white/10"}`}>
-                        <p className="text-xs text-zinc-100">v{stop.version}{stop.current ? " · current" : ""}</p>
-                        <p className="text-[12px] text-zinc-500" title="A keyed fingerprint: it tells versions apart and never reveals the value">{stop.fingerprint || "fingerprint not kept"}{!stop.current && !stop.valueKept ? " · value gone" : ""}</p>
+                      <div className={`min-w-0 flex-1 break-words rounded-[6px] border px-2.5 py-1.5 sm:min-w-28 sm:max-w-64 sm:flex-none ${stop.leaked ? "border-red-400/40" : stop.current ? "border-emerald-400/40 bg-emerald-400/[0.06]" : "border-white/10"}`}>
+                        <p className="text-xs text-zinc-100">v{stop.version}{stop.current ? " · current" : ""}{stop.leaked ? <span className="text-red-300"> · leaked</span> : null}</p>
+                        <p className="text-[12px] text-zinc-500" title="A keyed fingerprint: it tells versions apart and never reveals the value">{stop.fingerprint || "fingerprint not kept"}{!stop.current && !stop.valueKept && !stop.leaked ? " · value gone" : ""}</p>
                         {stop.consumers.length > 0 && <ul className="mt-1 space-y-0.5">{stop.consumers.map((c) => <li key={`${c.kind}:${c.key}`} className={`text-[12px] ${stop.current ? "text-zinc-400" : "text-zinc-100"}`}>{consumerKindLabel(c.kind)} {c.label}{stop.current ? "" : " · still here"}</li>)}</ul>}
                         {manage && !stop.current && stop.valueKept && !s.pending && <button type="button" className="mt-1 text-[12px] text-zinc-400 underline underline-offset-2 hover:text-zinc-100" onClick={() => startDraft("rollback", s, anchor, stop.version)}>Restore…</button>}
                       </div>
@@ -184,10 +186,21 @@ export function SecretsPanel() {
                       <button type="button" className="cockpit-btn cockpit-btn-sm" onClick={() => startDraft("set", s, anchor)}>Rotate…</button>
                       <button type="button" className="cockpit-btn cockpit-btn-sm" onClick={() => startDraft("delete", s, anchor)}>Delete…</button>
                     </>}
-                    <button type="button" className="cockpit-btn cockpit-btn-sm" onClick={() => { setDraft(null); setPolicy({ id: s.id, days: s.rotateEveryDays ? String(s.rotateEveryDays) : "", description: s.description }); }}>Rotation reminder…</button>
+                    {s.leak
+                      ? <button type="button" disabled={busy} className="cockpit-btn cockpit-btn-sm" onClick={() => void run({ action: "leak", id: s.id, clear: true }, undefined, anchor)}>Take back the leak mark</button>
+                      : <button type="button" className="cockpit-btn cockpit-btn-sm" onClick={() => { setDraft(null); setPolicy(null); setLeak({ id: s.id, note: "" }); }}>Mark as leaked…</button>}
+                    <button type="button" className="cockpit-btn cockpit-btn-sm" onClick={() => { setDraft(null); setLeak(null); setPolicy({ id: s.id, days: s.rotateEveryDays ? String(s.rotateEveryDays) : "", description: s.description }); }}>Rotation reminder…</button>
                   </div>
                 )}
                 {draftForm(anchor)}
+                {s.leak && <p className="mt-2 text-xs text-zinc-300">Marked as leaked {formatWhen(s.leak.at)}{s.leak.note ? `: ${s.leak.note}` : ""}. {s.leak.status === "live" ? "The leaked value is still the current one." : s.leak.status === "running" ? "A new value is set, but workloads still run the leaked one." : "A new value is set and no workload seen in the last 30 days runs the leaked one. V19 can't revoke it where it was issued: do that there."} Leaked versions can&apos;t be restored.</p>}
+                {leak?.id === s.id && (
+                  <form className="mt-3 grid gap-3 rounded-lg border border-white/10 p-3" onSubmit={(e) => { e.preventDefault(); void run({ action: "leak", id: s.id, note: leak.note }, () => setLeak(null), anchor); }}>
+                    <label className="text-xs text-zinc-400">What happened (kept in the audit log, never the value)<input className={`${input} mt-1 w-full`} value={leak.note} onChange={(e) => setLeak({ ...leak, note: e.target.value })} minLength={10} maxLength={300} required autoFocus placeholder="Pasted into a public issue, INC-52" /></label>
+                    <p className="text-xs text-zinc-500">Takes effect at once, with no approval, because it changes no value. Version {s.version} and earlier can no longer be restored, and this secret leads Needs you until a new value is set and every workload has moved to it. V19 doesn&apos;t revoke the value where it was issued.</p>
+                    <div className="flex justify-end gap-2"><button type="button" className="cockpit-btn" onClick={() => setLeak(null)}>Cancel</button><button type="submit" disabled={busy} className="cockpit-btn cockpit-btn-primary">{busy ? "Saving…" : "Mark as leaked"}</button></div>
+                  </form>
+                )}
                 {policy?.id === s.id && (
                   <form className="mt-3 grid gap-3 rounded-lg border border-white/10 p-3 sm:grid-cols-3" onSubmit={(e) => { e.preventDefault(); void run({ action: "policy", id: s.id, rotateEveryDays: policy.days ? Number(policy.days) : null, description: policy.description }, () => setPolicy(null), anchor); }}>
                     <label className="text-xs text-zinc-400">Remind every (days)<input type="number" min={1} max={730} className={`${input} mt-1 w-full`} value={policy.days} onChange={(e) => setPolicy({ ...policy, days: e.target.value })} placeholder="90" autoFocus /></label>

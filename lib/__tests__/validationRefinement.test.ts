@@ -12,7 +12,7 @@ it('keeps admin, cockpit and help in the menu without repeating the tab row',()=
  const menu=screen.getByRole('dialog',{name:'Navigation menu'});
  for(const tab of ['Deployments','Tickets','Agent','Runbooks','Repositories','Batches','Apps & Skills'])expect(within(menu).queryByRole('button',{name:tab})).toBeNull();
  const admin=within(menu).getByRole('navigation',{name:'Workspace admin'});
- expect(within(admin).getAllByRole('button').map(x=>x.textContent)).toEqual(['Team & permissions','Environments','Approval checks','Privileged access','Audit','API keys','Integrations','Plan & usage']);
+ expect(within(admin).getAllByRole('button').map(x=>x.textContent)).toEqual(['Team & permissions','Environments','Approval checks','Privileged access','Audit','API keys','Integrations','Usage & billing']);
  fireEvent.click(within(admin).getByRole('button',{name:'Environments'}));expect(settings).toHaveBeenCalledWith('environments');expect(close).toHaveBeenCalledTimes(1);
  const cockpit=within(menu).getByRole('navigation',{name:'Web cockpit'});
  expect(within(cockpit).getByRole('button',{name:'Governance (opens in your browser)'})).toBeTruthy();

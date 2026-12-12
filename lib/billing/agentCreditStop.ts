@@ -107,7 +107,7 @@ export function creditStopOffer(input: CreditStopInput): CreditStopOffer {
       lead,
       action: { kind: "ask", text: !input.purchasesOpen || packs.length === 0
         ? `Credit can't be bought here right now. ${kept}; ${goOn} once your workspace has credit.`
-        : `A workspace owner or admin can add credit from Settings → Plan & usage. ${kept} here; ${goOn} once they have.` },
+        : `A workspace owner or admin can add credit from Settings → Usage & billing. ${kept} here; ${goOn} once they have.` },
       otherWay: OWN_KEY_LINE,
       assurance: null,
     };

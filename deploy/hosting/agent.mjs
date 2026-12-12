@@ -67,7 +67,7 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 
-const VERSION = "0.24.0";
+const VERSION = "0.28.0";
 const V19_URL = (process.env.V19_URL || "https://visionxixlabs.com").replace(/\/+$/, "");
 const DATA = process.env.V19_HOSTING_DATA || "/data";
 const NETWORK = "v19-hosting";
@@ -178,6 +178,35 @@ async function facts() {
     memoryMb: info?.json?.MemTotal ? Math.round(info.json.MemTotal / 1048576) : undefined,
     diskFreeMb: d?.freeMb,
     uptimeSeconds: Math.round(os.uptime()),
+    ...(lastStorage ? { storage: lastStorage } : {}),
+  };
+}
+
+// What uses the disk, from Docker's own count, every 10 minutes (counting can take a while on a busy server): V19's
+// volumes only (app disks, databases and their backups), all images and how much no container uses, and the build
+// cache. Read-only; nothing is deleted here. An unreadable count keeps the last one, which carries its own time.
+const STORAGE_EVERY_MS = 10 * 60_000;
+const V19_VOLUME_RE = /^v19-(disk|db)-[a-z0-9][a-z0-9-]{0,80}$/;
+let lastStorage = null, storageReadAt = 0;
+async function readStorage() {
+  if (Date.now() - storageReadAt < STORAGE_EVERY_MS) return;
+  storageReadAt = Date.now();
+  const res = await docker("GET", "/system/df", undefined, { timeoutMs: 120_000 }).catch(() => null);
+  const j = res?.status === 200 ? res.json : null;
+  if (!j) return;
+  const mb = (b) => Math.max(0, Math.round((Number(b) || 0) / 1048576));
+  const images = Array.isArray(j.Images) ? j.Images : [];
+  const volumes = (Array.isArray(j.Volumes) ? j.Volumes : [])
+    .filter((v) => typeof v?.Name === "string" && V19_VOLUME_RE.test(v.Name))
+    .slice(0, 200)
+    .map((v) => ({ name: v.Name, sizeMb: mb(v.UsageData?.Size > 0 ? v.UsageData.Size : 0) }));
+  lastStorage = {
+    at: new Date().toISOString(),
+    volumes,
+    // Layers shared between images count once (LayersSize); an unused image frees only its own layers.
+    imagesMb: mb(Number(j.LayersSize) > 0 ? j.LayersSize : images.reduce((a, i) => a + (Number(i.Size) || 0), 0)),
+    imagesUnusedMb: mb(images.filter((i) => i.Containers === 0).reduce((a, i) => a + Math.max(0, (Number(i.Size) || 0) - (Number(i.SharedSize) > 0 ? Number(i.SharedSize) : 0)), 0)),
+    buildCacheMb: mb((Array.isArray(j.BuildCache) ? j.BuildCache : []).filter((c) => !c.Shared).reduce((a, c) => a + (Number(c.Size) || 0), 0)),
   };
 }
 
@@ -346,7 +375,8 @@ function limitsOf(r) { return { label: r.limits?.label || NO_LIMITS, cpu: Number
 const instancesOf = (r) => Math.min(Math.max(Number.isInteger(r.instances) ? r.instances : 1, 1), 10);
 function envFor(slot, rollout) {
   const pairs = [...rollout.config, ...(rollout.secrets || [])].filter((p) => Array.isArray(p) && ENV_KEY_RE.test(p[0]));
-  return [...pairs.map(([k, v]) => `${k}=${v}`), ...slotEnv(slot), `PORT=${rollout.port}`];
+  const host = privateHostOf(rollout);
+  return [...pairs.map(([k, v]) => `${k}=${v}`), ...slotEnv(slot), `PORT=${rollout.port}`, ...(host && netOf(rollout) !== NETWORK ? [`V19_PRIVATE_HOST=${host}`] : [])];
 }
 
 async function slotContainers(slot) {
@@ -362,6 +392,69 @@ async function removeContainer(idOrName) {
 
 function resources(limits) {
   return { ...(limits.cpu ? { NanoCpus: Math.round(limits.cpu * 1e9) } : {}), ...(limits.memoryMb ? { Memory: limits.memoryMb * 1048576, MemorySwap: limits.memoryMb * 1048576 } : {}) };
+}
+
+// ---------- private networking (0.28.0): a network per environment, one for previews ----------
+// V19 sends `network` (v19-env-<16 hex> for a release, v19-previews otherwise) and, for releases, `privateHost`
+// (<app>.internal). Containers join that network, so an environment's apps reach each other by private name and
+// never reach another environment's apps or databases. Caddy and this agent join every such network so they can
+// still route and check health. Without `network` (an older V19) everything stays on the shared v19-hosting network.
+const NET_RE = /^v19-(env-[0-9a-f]{16}|previews)$/;
+const PRIVATE_HOST_RE = /^[a-z0-9][a-z0-9-]{0,47}\.internal$/;
+const networksReady = new Set();
+function netOf(rollout) {
+  return typeof rollout?.network === "string" && NET_RE.test(rollout.network) ? rollout.network : NETWORK;
+}
+function privateHostOf(rollout) {
+  return (rollout?.kind || "release") === "release" && typeof rollout?.privateHost === "string" && PRIVATE_HOST_RE.test(rollout.privateHost) ? rollout.privateHost : null;
+}
+async function ensureNetwork(net) {
+  if (net === NETWORK || networksReady.has(net)) return;
+  const found = await docker("GET", `/networks/${net}`);
+  if (found.status === 404) {
+    const made = await docker("POST", "/networks/create", { Name: net, Driver: "bridge", CheckDuplicate: true, Labels: { "v19.hosting.network": "1" } });
+    if (made.status !== 201 && made.status !== 409) throw new Error(`could not create the ${net} network (${made.status}${made.json?.message ? `: ${made.json.message}` : ""})`);
+  } else if (found.status !== 200) throw new Error(`could not read the ${net} network (${found.status})`);
+  // Caddy routes to the apps on it and this agent checks their health. Already connected answers 403/409.
+  for (const c of RUNNER_ONLY ? [AGENT_HOST] : [CADDY, AGENT_HOST]) {
+    const joined = await docker("POST", `/networks/${net}/connect`, { Container: c });
+    if (joined.status !== 200 && joined.status !== 403 && joined.status !== 409 && !/already exists/.test(joined.json?.message ?? "")) throw new Error(`could not connect ${c} to ${net} (${joined.status})`);
+  }
+  networksReady.add(net);
+}
+/** HostConfig.NetworkMode plus, for a release, its private name on that network. */
+async function networkSpec(rollout, { alias = true } = {}) {
+  const net = netOf(rollout);
+  await ensureNetwork(net);
+  const host = alias && net !== NETWORK ? privateHostOf(rollout) : null;
+  return { net, ...(host ? { NetworkingConfig: { EndpointsConfig: { [net]: { Aliases: [host] } } } } : {}) };
+}
+// Every 5 minutes: check again that Caddy and the agent are on each network (a reinstalled Caddy starts on
+// v19-hosting only), then remove the networks of environments that left this server.
+let networksTendedAt = 0;
+async function tendNetworks(wanted) {
+  if (!Array.isArray(wanted) || Date.now() - networksTendedAt < 5 * 60_000) return;
+  networksTendedAt = Date.now();
+  networksReady.clear();
+  for (const net of wanted) if (typeof net === "string" && NET_RE.test(net)) await ensureNetwork(net).catch((e) => log(`network ${net}: ${e.message}`));
+  await pruneNetworks(wanted);
+}
+// Networks of environments that left this server: removed once no app uses them (Caddy and the agent leave first).
+async function pruneNetworks(wanted) {
+  if (!Array.isArray(wanted)) return;
+  const keep = new Set(wanted.filter((n) => typeof n === "string" && NET_RE.test(n)));
+  const filters = encodeURIComponent(JSON.stringify({ label: ["v19.hosting.network=1"] }));
+  const list = (await docker("GET", `/networks?filters=${filters}`).catch(() => null))?.json;
+  if (!Array.isArray(list)) return;
+  for (const n of list) {
+    if (!NET_RE.test(n.Name) || keep.has(n.Name)) continue;
+    const info = (await docker("GET", `/networks/${n.Name}`).catch(() => null))?.json;
+    const members = Object.values(info?.Containers ?? {}).map((c) => c.Name);
+    if (members.some((m) => m !== CADDY && m !== AGENT_HOST)) continue;
+    for (const m of members) await docker("POST", `/networks/${n.Name}/disconnect`, { Container: m, Force: true }).catch(() => null);
+    const gone = await docker("DELETE", `/networks/${n.Name}`).catch(() => null);
+    if (gone?.status === 204) { networksReady.delete(n.Name); log(`network ${n.Name}: removed (no app uses it any more)`); }
+  }
 }
 
 // ---------- persistent disk: a Docker volume per slot whose files survive deploys ----------
@@ -389,11 +482,13 @@ async function startContainer(slot, rollout, image, index = 0) {
   const limits = limitsOf(rollout);
   const name = copyName(slot, rollout.rolloutId, index, limits.label);
   await removeContainer(name);
+  const net = await networkSpec(rollout);
   const created = await docker("POST", `/containers/create?name=${name}`, {
     Image: image,
     Env: envFor(slot, rollout),
+    ...(net.NetworkingConfig ? { NetworkingConfig: net.NetworkingConfig } : {}),
     Labels: { "v19.hosting.slot": slot, "v19.hosting.rollout": rollout.rolloutId, "v19.hosting.commit": rollout.commitSha, "v19.hosting.kind": rollout.kind || "release", "v19.hosting.index": String(index), "v19.hosting.limits": limits.label },
-    HostConfig: { NetworkMode: NETWORK, RestartPolicy: { Name: "unless-stopped" }, LogConfig: { Type: "json-file", Config: { "max-size": "10m", "max-file": "3" } }, ...resources(limits), ...await diskMounts(slot, rollout) },
+    HostConfig: { NetworkMode: net.net, RestartPolicy: { Name: "unless-stopped" }, LogConfig: { Type: "json-file", Config: { "max-size": "10m", "max-file": "3" } }, ...resources(limits), ...await diskMounts(slot, rollout) },
   });
   if (created.status !== 201) throw new Error(`create failed: ${created.json?.message ?? created.status}`.slice(0, 280));
   const started = await docker("POST", `/containers/${created.json.Id}/start`);
@@ -401,7 +496,24 @@ async function startContainer(slot, rollout, image, index = 0) {
   return name;
 }
 
+// Background workers (no web address, like Render's background workers): V19 sends `worker: true` and no domains, so
+// the proxy never routes to them. A worker is healthy once it has kept running for WORKER_SETTLE_MS without exiting or
+// restarting; afterwards the minute check asks Docker whether every copy still runs instead of requesting a path.
+const WORKER_SETTLE_MS = 15_000;
+let workerSlots = new Set();
+async function workerHealthy(name, rollout) {
+  emit(rollout.rolloutId, "deploy", `Background worker: checking that it keeps running for ${WORKER_SETTLE_MS / 1000} seconds`);
+  await sleep(WORKER_SETTLE_MS);
+  const info = (await docker("GET", `/containers/${name}/json`).catch(() => null))?.json;
+  const st = info?.State;
+  if (!st) return { ok: false, reason: "the worker could not be checked" };
+  if (!st.Running) return { ok: false, reason: `the app exited (code ${st.ExitCode})` };
+  if ((info.RestartCount ?? 0) > 0) return { ok: false, reason: `the worker restarted ${info.RestartCount} time${info.RestartCount === 1 ? "" : "s"} while starting` };
+  return { ok: true, status: "running" };
+}
+
 async function healthy(name, rollout) {
+  if (rollout.worker === true) return workerHealthy(name, rollout);
   const deadline = Date.now() + HEALTH_TIMEOUT_MS;
   let last = "no answer", tries = 0, answeringBadSince = null;
   while (Date.now() < deadline) {
@@ -731,7 +843,7 @@ async function runPreDeploy(slot, next, image) {
     const created = await docker("POST", `/containers/create?name=${name}`, {
       Image: image, Env: envFor(slot, next), Cmd: ["sh", "-c", command],
       Labels: { "v19.hosting.predeploy": slot, "v19.hosting.rollout": id },
-      HostConfig: { NetworkMode: NETWORK, LogConfig: { Type: "json-file", Config: { "max-size": "5m", "max-file": "1" } }, ...resources(limitsOf(next)), ...await diskMounts(slot, next) },
+      HostConfig: { NetworkMode: (await networkSpec(next, { alias: false })).net, LogConfig: { Type: "json-file", Config: { "max-size": "5m", "max-file": "1" } }, ...resources(limitsOf(next)), ...await diskMounts(slot, next) },
     });
     if (created.status !== 201) return { ok: false, reason: `pre-deploy command could not start: ${created.json?.message ?? created.status}`.slice(0, 280) };
     const started = await docker("POST", `/containers/${created.json.Id}/start`);
@@ -911,8 +1023,57 @@ async function tendDiskBackups(desired) {
   }
 }
 
+// ---------- v19.json deploy settings ----------
+// An Automatic build carries v19.json's deploy settings in its image as the label v19.deploy (base64 JSON, made by
+// zeroConfig.ts). V19 sends `repoConfig: true` only for Automatic builds, so a pulled image's own labels never steer a
+// deploy. The file wins over Settings for its commit: preDeploy null runs none, a command runs that command (releases
+// only; previews never run one, whatever the label says), healthCheckPath replaces the path to wait for. A label that
+// doesn't read cleanly is ignored as a whole, so it never half-applies.
+const DEPLOY_LABEL = "v19.deploy";
+const HEALTH_PATH_RE = /^\/[A-Za-z0-9._~\/-]*$/;
+const PRE_DEPLOY_CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
+
+function deployFromLabel(value) {
+  if (typeof value !== "string" || !/^[A-Za-z0-9+/=]{1,4000}$/.test(value)) return null;
+  let o;
+  try { o = JSON.parse(Buffer.from(value, "base64").toString("utf8")); } catch { return null; }
+  if (!o || typeof o !== "object" || Array.isArray(o) || o.v !== 1) return null;
+  const out = {};
+  if ("preDeploy" in o) {
+    const p = o.preDeploy;
+    if (p === null) out.preDeploy = null;
+    else {
+      if (!p || typeof p.command !== "string" || !p.command.trim() || p.command.length > 1000 || PRE_DEPLOY_CONTROL.test(p.command)) return null;
+      if (!Number.isInteger(p.timeoutMinutes) || p.timeoutMinutes < 1 || p.timeoutMinutes > 30) return null;
+      out.preDeploy = { command: p.command, timeoutSeconds: p.timeoutMinutes * 60 };
+    }
+  }
+  if ("healthCheckPath" in o) {
+    if (typeof o.healthCheckPath !== "string" || o.healthCheckPath.length > 200 || !HEALTH_PATH_RE.test(o.healthCheckPath)) return null;
+    out.healthPath = o.healthCheckPath;
+  }
+  return out;
+}
+
+/** The rollout with v19.json's deploy settings from the image applied; `changed` lists what the file set. */
+async function withFileSettings(next, image) {
+  if (!next.repoConfig) return { next, changed: [] };
+  const labels = (await docker("GET", `/images/${encodeURIComponent(image)}/json`).catch(() => null))?.json?.Config?.Labels ?? {};
+  if (!labels[DEPLOY_LABEL]) return { next, changed: [] };
+  const file = deployFromLabel(labels[DEPLOY_LABEL]);
+  if (!file) { emit(next.rolloutId, "deploy", "The v19.json deploy settings in this build could not be read; using the app's Settings"); return { next, changed: [] }; }
+  const out = { ...next }, changed = [];
+  if ("preDeploy" in file && (next.kind || "release") === "release") {
+    if (file.preDeploy) out.preDeploy = file.preDeploy; else delete out.preDeploy;
+    changed.push(file.preDeploy ? "pre-deploy command" : "no pre-deploy command");
+  }
+  if (file.healthPath) { out.healthPath = file.healthPath; changed.push(`health check path ${file.healthPath}`); }
+  return { next: out, changed };
+}
+
 async function apply(slot, next) {
   const id = next.rolloutId;
+  const origHealthPath = next.healthPath;
   const fail = async (reason, tail) => { emit(id, "deploy", `Failed: ${reason}. The previous version keeps serving.`); log(`${slot}: failed (${reason})`); await report([{ rolloutId: id, status: "failed", reason, ...(tail ? { logTail: tail } : {}) }]); };
   // A member can cancel a deploy in V19 while it runs: V19 answers each report (and a `check`) with the cancelled ids.
   // The agent stops at the next step; a build already running finishes first and nothing it built starts.
@@ -932,7 +1093,10 @@ async function apply(slot, next) {
     if (await cancelled(await report([{ rolloutId: id, status: "pulling" }]))) return;
     try { await pull(image, id); } catch (e) { return fail(e.message); }
   }
-  if (await cancelled(await report([{ rolloutId: id, status: "starting" }]))) return;
+  const fileSettings = await withFileSettings(next, image);
+  next = fileSettings.next;
+  if (fileSettings.changed.length) emit(id, "deploy", `From v19.json in this commit: ${fileSettings.changed.join(", ")}`);
+  if (await cancelled(await report([{ rolloutId: id, status: "starting", ...(next.healthPath !== origHealthPath ? { healthPath: next.healthPath } : {}) }]))) return;
   // The pre-deploy command (migrations): once, in a throwaway container of the new version, before any copy starts.
   if (next.preDeploy) {
     const outcome = await runPreDeploy(slot, next, image);
@@ -948,7 +1112,7 @@ async function apply(slot, next) {
   const names = [];
   try { for (let i = 0; i < count; i++) names.push(await startContainer(slot, next, image, i)); }
   catch (e) { for (const n of names) await removeContainer(n); await resume(); return fail(e.message); }
-  emit(id, "deploy", `Waiting for ${next.healthPath} to answer${count > 1 ? " on every copy" : ""}`);
+  if (next.worker !== true) emit(id, "deploy", `Waiting for ${next.healthPath} to answer${count > 1 ? " on every copy" : ""}`);
   const results = await Promise.all(names.map((n) => healthy(n, next)));
   const bad = results.findIndex((h) => !h.ok);
   if (bad !== -1) {
@@ -972,7 +1136,7 @@ async function apply(slot, next) {
     log(`${slot}: ${id} is rolling out gradually (${next.canaryPercent}%)`);
     return;
   }
-  emit(id, "deploy", `Health check passed (HTTP ${results[0].status}); switching traffic`);
+  emit(id, "deploy", next.worker === true ? "The worker keeps running; stopping the previous version" : `Health check passed (HTTP ${results[0].status}); switching traffic`);
   running.set(slot, { containers: names, port: next.port, healthPath: next.healthPath, domains: next.domains, rolloutId: id, routing: next.routing });
   liveRollout.set(slot, id);
   try { await routeCaddy(); } catch (e) { log(`routing failed: ${e.message}`); }
@@ -1165,6 +1329,13 @@ async function inspectCopies() {
 }
 
 async function probe(slot, r) {
+  if (workerSlots.has(slot)) {
+    for (const name of r.containers) {
+      const st = (await docker("GET", `/containers/${name}/json`).catch(() => null))?.json?.State;
+      if (!st?.Running) return { ok: false, ms: null, status: null };
+    }
+    return { ok: true, ms: null, status: null };
+  }
   const started = Date.now();
   try {
     const res = await fetch(`http://${r.containers[0]}:${r.port}${r.healthPath || "/"}`, { signal: AbortSignal.timeout(10_000), redirect: "manual" });
@@ -1429,7 +1600,7 @@ async function runJob(slot, current, job, runId) {
     const created = await docker("POST", `/containers/create?name=${name}`, {
       Image: current.image, Env: envFor(slot, current), Cmd: ["sh", "-c", job.command],
       Labels: { "v19.hosting.job": slot, "v19.hosting.job-name": job.name },
-      HostConfig: { NetworkMode: NETWORK, LogConfig: { Type: "json-file", Config: { "max-size": "5m", "max-file": "1" } }, ...resources(limits), ...await diskMounts(slot, current) },
+      HostConfig: { NetworkMode: (await networkSpec(current, { alias: false })).net, LogConfig: { Type: "json-file", Config: { "max-size": "5m", "max-file": "1" } }, ...resources(limits), ...await diskMounts(slot, current) },
     });
     if (created.status !== 201) throw new Error(`create failed: ${created.json?.message ?? created.status}`);
     const started = await docker("POST", `/containers/${created.json.Id}/start`);
@@ -1576,9 +1747,39 @@ async function removeDatabase(db) {
   reportDb(db.id, { status: "removed" });
 }
 
+// A database joins only the networks of the environments it serves (V19 sends `networks`). It leaves the old shared
+// network once no app container is left there, so previews and other environments can't reach it by name.
+async function syncDbNetworks(db, info) {
+  if (!Array.isArray(db.networks)) return; // an older V19: leave it where it is
+  const wanted = db.networks.filter((n) => typeof n === "string" && NET_RE.test(n));
+  const name = dbName(db.slug);
+  const on = Object.keys(info?.NetworkSettings?.Networks ?? {});
+  for (const net of wanted) {
+    if (on.includes(net)) continue;
+    await ensureNetwork(net);
+    const r = await docker("POST", `/networks/${net}/connect`, { Container: name });
+    if (r.status === 200) log(`database ${db.slug}: joined ${net}`);
+  }
+  for (const net of on) {
+    if (NET_RE.test(net) && !wanted.includes(net)) {
+      await docker("POST", `/networks/${net}/disconnect`, { Container: name, Force: true }).catch(() => null);
+      log(`database ${db.slug}: left ${net}`);
+    }
+  }
+  if (wanted.length && on.includes(NETWORK)) {
+    const shared = (await docker("GET", `/networks/${NETWORK}`).catch(() => null))?.json;
+    const apps = Object.values(shared?.Containers ?? {}).map((c) => c.Name).filter((n) => n !== CADDY && n !== AGENT_HOST && !n.startsWith("v19-db-"));
+    if (!apps.length) {
+      await docker("POST", `/networks/${NETWORK}/disconnect`, { Container: name, Force: true }).catch(() => null);
+      log(`database ${db.slug}: left the shared ${NETWORK} network (no app uses it any more)`);
+    }
+  }
+}
+
 async function tendDatabase(db) {
   const name = dbName(db.slug);
-  const state = (await docker("GET", `/containers/${name}/json`).catch(() => null))?.json?.State;
+  const info = (await docker("GET", `/containers/${name}/json`).catch(() => null))?.json;
+  const state = info?.State;
   if (!state) {
     log(`database ${db.slug}: creating ${DB_IMAGE[db.kind]}`);
     reportDb(db.id, { status: "starting" });
@@ -1590,6 +1791,7 @@ async function tendDatabase(db) {
     await docker("POST", `/containers/${name}/start`).catch(() => null);
     return;
   }
+  await syncDbNetworks(db, info).catch((e) => log(`database ${db.slug}: networks: ${e.message}`));
   if (dbReported.get(db.id) !== "running") {
     if (!(await dbReady(db))) return;
     dbReported.set(db.id, "running");
@@ -2084,8 +2286,10 @@ async function loop() {
       }
       await removeDisks(desired).catch((e) => log(`disks: ${e.message}`));
       await tendDatabases(desired).catch((e) => log(`databases: ${e.message}`));
+      await tendNetworks(desired.networks).catch((e) => log(`networks: ${e.message}`));
       await tendDiskBackups(desired).catch((e) => log(`disk backups: ${e.message}`));
       const now = new Date();
+      workerSlots = new Set(desired.slots.filter((s) => [s.current, s.next, s.canary].some((r) => r?.worker === true)).map((s) => s.slot));
       for (const s of desired.slots) {
         // A canary V19 rolled back or a newer deploy replaced stops taking traffic before anything else happens.
         if (!inflight.has(s.slot) && running.get(s.slot)?.canary && (!s.canary || s.canary.rolloutId !== running.get(s.slot).canary.rolloutId)) {
@@ -2123,6 +2327,7 @@ async function loop() {
       // Once per clock minute, so every minute of traffic lands in its own sample (no gaps in the charts).
       const thisMinute = Math.floor(Date.now() / 60_000);
       if (thisMinute !== lastFacts) {
+        await readStorage().catch(() => undefined);
         extra.facts = await facts(); extra.metrics = await metrics(); lastFacts = thisMinute;
         await inspectCopies().catch(() => undefined);
         extra.traffic = await traffic().catch(() => []);

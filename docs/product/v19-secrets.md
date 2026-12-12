@@ -34,7 +34,7 @@ The integrations stay the default. Teams that keep secrets in Vault or a cloud m
   - The V19 agent (0.7.1) masks every received value as `***` in the log lines it sends back.
 - **Rotation reminders.** An owner or admin sets "rotate every N days" (1 to 730). The 5-minute run (`/api/cron/v19-secrets`) emails owners and admins once per due date and writes `secret.rotation_due`.
 
-Audit kinds: `secret.change_requested`, `secret.change_blocked`, `secret.change_canceled`, `secret.rotated`, `secret.restored`, `secret.deleted`, `secret.policy_set`, `secret.rotation_due`, `secret.read_by_workload`.
+Audit kinds: `secret.change_requested`, `secret.change_blocked`, `secret.change_canceled`, `secret.rotated`, `secret.restored`, `secret.deleted`, `secret.policy_set`, `secret.rotation_due`, `secret.read_by_workload`, `secret.marked_leaked`, `secret.leak_cleared`.
 
 ## How the screens read (December 7, round 2)
 
@@ -51,6 +51,19 @@ Both screens open on **Needs you**: one line per secret that needs a person, mos
 A secret with a waiting change isn't asked to rotate again. When nothing needs anyone, the screen says so in one line.
 
 Each secret shows a **version rail**: its kept versions left to right, with every workload drawn under the version it last received, so an unfinished rotation is visible at a glance. Restore sits on the old version itself. In the cockpit, the change form opens on the line or card where it was asked for, and the result appears there too. Both screens refresh every 30 seconds and say when they were last updated.
+
+## When a value leaks (December 12)
+
+An owner or admin chooses **Mark as leaked…** on the secret and says what happened (at least 10 characters, kept in the audit log). The mark changes no value, so it needs no approval and takes effect at once (`markSecretLeaked`, columns `ReleaseSecret.leakedVersion/leakedAt/leakedByUserId/leakedNote`, pure rule `leakStatus`):
+
+- The current version and every earlier one count as exposed. They can no longer be restored (`version_leaked`).
+- The secret leads Needs you: first "Leaked value is still live" with Rotate now (or Open approvals when its replacement already waits), then "N workloads still run the leaked value" with the place to redeploy or rerun them. The version rail marks exposed versions "leaked" with the workloads under them.
+- Once a new value is set and no workload seen in the last 30 days runs an exposed version, the line goes away and the card says so.
+- "Take back the leak mark" undoes a mistaken mark. Both are audited (`secret.marked_leaked`, `secret.leak_cleared`).
+
+V19 can't revoke the credential where it was issued (the database, the payment provider); the page says so. What V19 adds is the list nobody else has: which of your workloads received the exposed value and which still run it.
+
+Migration `20261212100000_secret_leaked` must be applied to production after merge, before or with the deploy (without it reading secrets fails).
 
 ## Where it lives
 

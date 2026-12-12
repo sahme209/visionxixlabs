@@ -6,13 +6,13 @@ The [source bindings](../../recovery/2026-11-03/settings-workspace-guide/source-
 
 ## Open and navigate Settings
 
-The mounted desktop App renders Settings for its `settings` view, hiding the usual Sidebar and TopBar. **Back to workspace** returns to the recorded originating view. Agent navigation can initially select Models, Agents, Plan & usage or Integrations; Apps & skills opens Integrations. **Open repository workspaces** routes to the repository workspace. This guide does not establish which entry points a currently installed build exposes.
+The mounted desktop App renders Settings for its `settings` view, hiding the usual Sidebar and TopBar. **Back to workspace** returns to the recorded originating view. Agent navigation can initially select Models, Agents, Usage & billing or Integrations; Apps & skills opens Integrations. **Open repository workspaces** routes to the repository workspace. This guide does not establish which entry points a currently installed build exposes.
 
 **Search settings** filters section labels and fixed keywords, not every field or nested panel. A selection clears search. **No matching settings.** means the section filter found nothing; it is not a missing-permission diagnosis. The signed-in workspace identifier and **Service verified** label are presentation, not a current provider-health receipt.
 
 | Category | Exact section names |
 | --- | --- |
-| Account | General; Profile; Appearance; Plan & usage |
+| Account | General; Profile; Appearance; Usage & billing |
 | Team & security | Permissions; Identity; Audit |
 | AI | Agents; Models |
 | Delivery | Environments; Git & PRs; Worktrees; Integrations |
@@ -31,7 +31,7 @@ This is a new local source behavior, not proof that any published/installed rele
 
 ## Preferences and device session
 
-**General** exposes **Axiom account → Open** (`/account`) and **Organization governance → Open governance** (`/control/governance`) as browser handoffs. **Workspace access** is a status row directing readers to Plan & usage, not a grant. **System notifications** saves a local boolean; **Test** calls the desktop notification helper and is disabled when notifications are off. It is not a successful notification-delivery receipt. **Resume observation after restart** is locked copy.
+**General** exposes **Axiom account → Open** (`/account`) and **Organization governance → Open governance** (`/control/governance`) as browser handoffs. **Workspace access** is a status row directing readers to Usage & billing, not a grant. **System notifications** saves a local boolean; **Test** calls the desktop notification helper and is disabled when notifications are off. It is not a successful notification-delivery receipt. **Resume observation after restart** is locked copy.
 
 **Governance evidence preview → Inspect saved Governance** and **Execution limits preview → Review execution limits preview** exist only under `import.meta.env.DEV`. The preview component is returned only in DEV when selected. They are prototype inspection/preview mounts, not completed Governance authoring, enforcement, execution or provider access. Their availability in a production install is not established.
 
@@ -43,7 +43,7 @@ Preferences are disabled until loaded. A save reports **Saving on this computer�
 
 Agents also shows locked **Confirm consequential actions** and **External-file protection** rows, read-only **Specialized Agent profiles**, **Workspace Agent policy → Open Agent governance**, and **Manage workspace tool permissions**. Both browser actions target `/control/ai-agents`. Profile descriptions/locked copy do not independently prove runtime policy enforcement or background workers.
 
-## Plan & usage: reads, cost and browser billing
+## Usage & billing: reads, cost and browser billing
 
 The section heading is **Access & usage**. It reads `usageSummary` and refreshes on window focus/context updates or **Refresh plan and usage**. Loading/verifying, unavailable and legacy-service states are distinct: failure does not establish a zero allowance or a current subscription. Identity access labels may remain visible while billing is unverified. A legacy response explicitly directs the reader to the cockpit for current plan/allowance.
 

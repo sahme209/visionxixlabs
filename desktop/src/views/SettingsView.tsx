@@ -171,7 +171,7 @@ const sections: Array<{ id: Section; label: string; icon: typeof CircleUserRound
   { id: "general", group: "account", label: "General", icon: Settings2 },
   { id: "profile", group: "account", label: "Profile", icon: CircleUserRound },
   { id: "appearance", group: "account", label: "Appearance", icon: Palette },
-  { id: "plan", group: "account", label: "Plan & usage", icon: CreditCard },
+  { id: "plan", group: "account", label: "Usage & billing", icon: CreditCard },
   { id: "permissions", group: "team", label: "Members", icon: ShieldCheck },
   { id: "identity", group: "team", label: "Identity", icon: KeyRound },
   { id: "audit", group: "team", label: "Audit", icon: ScrollText },
